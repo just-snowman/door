@@ -428,7 +428,7 @@ const veiled = (mat) => {
         vec3 ab = eyeB - eyeA, ap = vAt - eyeA; float len = max(dot(ab, ab), 1e-4);
         float gap = length(ap - ab * clamp(dot(ap, ab) / len, 0., 1.));
         if (smoothstep(.45, 1.05, gap) < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))))) discard;
-        if (cut.z > .01 && vAt.y > .01 && length(vAt.xz) > 8.3 && smoothstep(2., 3.2, dot(vAt.xz, cut.xy)) * cut.z > fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))))) discard;`);
+        if (cut.z > .01 && vAt.y > -.05 && length(vAt.xz) > 8.3 && smoothstep(2., 3.2, dot(vAt.xz, cut.xy)) * cut.z > fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))))) discard;`);
   };
   return mat;
 };
@@ -526,7 +526,7 @@ const upper = new THREE.Group(); scene.add(upper);         // 지붕, 서까래,
   scene.add(new THREE.Mesh(merge(parts), solid), new THREE.Mesh(merge(shine, true), lit)); upper.add(new THREE.Mesh(merge(high), solid), new THREE.Mesh(merge(highLit, true), lit));
   // 내려다볼 때 보이는 받침 : 가게가 밤하늘에 뜬 작은 모형처럼 보임
   scene.add(new THREE.Mesh(merge([[new THREE.CylinderGeometry(WALL + .12, WALL + .12, .5, 48, 1, true).translate(0, -.26, 0), '#5b3829'], [new THREE.CylinderGeometry(WALL + .5, WALL - .3, .5, 48).translate(0, -.77, 0), '#3f2723'], [new THREE.TorusGeometry(WALL + .28, .09, 6, 64).rotateX(Math.PI / 2).translate(0, -.5, 0), '#d9a24e']]), new THREE.MeshLambertMaterial({ vertexColors: true })));
-  { const p = []; for (let i = 0; i < 220; i++) { const a = rnd() * 6.283, r = 17 + rnd() * 32; p.push(Math.cos(a) * r, -22 + rnd() * 26, Math.sin(a) * r); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); scene.add(new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex, color: '#ffe3b0', size: .5, transparent: true, opacity: .8, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }))); }
+  { const p = []; for (let i = 0; i < 220; i++) { const a = rnd() * 6.283, r = 17 + rnd() * 32; p.push(Math.cos(a) * r, -22 + rnd() * 42, Math.sin(a) * r); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); scene.add(new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex, color: '#ffe3b0', size: .5, transparent: true, opacity: .8, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }))); }
 
   // 둥근 창문 : 달과 마을 지붕이 보임
   const night = paint(512, 512, (g, W) => {
@@ -787,22 +787,6 @@ const marks = [[witch, () => witch.met], [cat, () => cat.met]].map(([who, done])
   const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: markTex, transparent: true, depthWrite: false, depthTest: false, fog: false, toneMapped: false })); icon.visible = false; scene.add(icon); return { who, done, icon, k: 0 };
 });
 
-// 눈높이에서 보이는 내 손 : 왼손은 빈손, 오른손은 별 지팡이
-const hands = new THREE.Group(), handGlow = glow(ACC, .32, .8); hands.visible = false; camera.add(hands); scene.add(camera);
-const paintHands = () => {
-  for (const m of hands.children.splice(0)) if (m.isMesh) m.geometry.dispose();
-  const main = CLOTH_COLORS[looks.color][1], arm = (k) => [[new THREE.CylinderGeometry(.058, .095, .34, 16).rotateX(-1.25).translate(0, -.05, .2), main], [new THREE.CylinderGeometry(.062, .062, .035, 16).rotateX(-1.25).translate(0, .002, .042), '#e0ac55'], [ball(.055, 0, .012, -.012, 1, .85, 1.15), '#f7d0b3'], [ball(.021, -k * .05, .03, -.02, 1, 1, 1.5), '#f7d0b3']];
-  const left = softMesh(arm(-1)), right = softMesh([...arm(1), [new THREE.CylinderGeometry(.009, .012, .34, 8).rotateX(-.5).translate(0, .11, -.07), '#a37348'], [star3(.042).rotateX(-.2).translate(0, .28, -.17), '#ffd45e']]);
-  handGlow.position.set(0, .28, -.17); right.add(handGlow); for (const m of [left, right]) m.scale.setScalar(.74); hands.add(left, right);
-};
-const poseHands = (inside) => {
-  hands.visible = state.started && inside > .05 && hands.children.length > 1; if (!hands.visible) return;
-  const H = Math.tan(camera.fov * Math.PI / 360) * .62, W = H * camera.aspect, [l, r] = hands.children, sw = Math.sin(me.phase) * me.move, cast = mixT >= 0 && mixT < 1.6 ? Math.sin(Math.min(1, mixT / 1.6) * Math.PI) : 0, low = (1 - inside) * .5;
-  const x = Math.min(.36, W * .62), y = -H * .6 + Math.sin(clock * 1.7) * .006;
-  l.position.set(-x, y + sw * .025 + cast * .1 - low, -.62 - sw * .05); l.rotation.set(cast * .5, -.22, .12);
-  r.position.set(x, y - sw * .025 + cast * .14 - low, -.62 + sw * .05 - cast * .08); r.rotation.set(-cast * .35, .2 + Math.sin(clock * 1.1) * .03, -.08);
-};
-
 /* ───────────── 5-4. 물약 효과 15가지 ─────────────
    만드는 함수가 돌려주는 것 : tick(dt) 매 프레임, step(left) 발을 디딜 때.
    size(몸 크기), lift(떠 있는 높이), glide(발을 구르지 않고 미끄러짐), spin(도는 빠르기)은 값만 적으면 부드럽게 바뀜 */
@@ -946,7 +930,7 @@ const ICON = {
   mute: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/>'),
 };
 const paintButtons = () => {
-  $('#viewmode').textContent = state.view === 'top' ? '눈높이로 보기' : '내려다보기';
+  $('#viewmode').textContent = state.view === 'top' ? '눈높이로 보기' : '내 모습 보기';
   $('#mute').innerHTML = state.muted ? ICON.mute : ICON.sound; $('#mute').setAttribute('aria-label', state.muted ? '소리 켜기' : '소리 끄기');
 };
 paintButtons();
@@ -1136,7 +1120,7 @@ const addChoice = (box, key, value, label, color) => {
 };
 for (const [id, [label]] of Object.entries(HAIRS)) addChoice('#d-hair', 'hair', id, label);
 HAIR_COLORS.forEach(([label, c], i) => addChoice('#d-tint', 'hairColor', i, label, c)); CLOTH_COLORS.forEach(([label, c], i) => addChoice('#d-cloth', 'color', i, label, c)); paintDress();
-const enter = () => { $('#hud').inert = false; $('#hud').classList.add('on'); state.sec = 0; paintHands(); if (notes.found.length && !bag.has(C.item.id)) giftT = 2; };   // 물약을 받기 전에 나갔던 손님에게는 다시 건넴
+const enter = () => { $('#hud').inert = false; $('#hud').classList.add('on'); state.sec = 0; if (notes.found.length && !bag.has(C.item.id)) giftT = 2; };   // 물약을 받기 전에 나갔던 손님에게는 다시 건넴
 on($('#d-go'), 'click', () => {
   $('#dress').hidden = true; state.dressing = false; me.face = Math.PI; look.yaw = wrap(look.yaw); look.tYaw = 0; enter();
   try { localStorage.setItem('door.me', JSON.stringify({ hair: looks.hair, hairColor: looks.hairColor, color: looks.color })); } catch { /* 저장이 막힌 브라우저 */ }
@@ -1242,10 +1226,10 @@ const touch = {
 };
 
 /* ───────────── 8-2. 터치 : 짧은 탭 = 그곳으로 걷기, 드래그 = 둘러보기 ───────────── */
-/* 화면 구도 : top 내려다보기, eye 눈높이, peek 까치발로 솥 들여다보기, show 내 모습 가까이.
+/* 화면 구도 : top 뒤쪽 위에서 비스듬히 따라가기, eye 눈높이, peek 까치발로 솥 들여다보기, show 내 모습 가까이.
    평소에는 고른 시점(state.view)을 쓰고, scenes에 쌓인 장면이 있으면 그 순서대로 잠깐 보여 준 뒤 돌아옴 */
-const REST = { top: -.76, eye: -.05, peek: -.44, show: -.1, dress: -.04 };   // 구도별 기본 각도
-const scenes = [], cam = { shot: 'eye', d: 0, y: 1.4, follow: 1, cut: 0, fov: 62 };
+const REST = { top: -.5, eye: -.05, peek: -.44, show: -.1, dress: -.04 };   // 구도별 기본 각도
+const scenes = [], cam = { shot: 'eye', d: 0, y: 1.4, follow: 1, cut: 0, fov: 62, zoom: 1 };          // zoom : 두 손가락이나 휠로 바꾸는 거리
 const look = { yaw: 0, tYaw: 0, pitch: REST.eye, tPitch: REST.eye, idle: 9, talkT: 0 };
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), view = $('#view');
 const marker = new THREE.Mesh(new THREE.RingGeometry(.3, .4, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ACC, transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false })); scene.add(marker);
@@ -1256,7 +1240,8 @@ const pickAt = (cx, cy) => {                              // 화면의 한 점�
     h.scale.setScalar(Math.max(h.userData.event.hitR, h.position.distanceTo(camera.position) * Math.tan(camera.fov * Math.PI / 360) * .09)); h.updateMatrixWorld();
   }
   ray.setFromCamera(ndc, camera); ray.far = 45;
-  const hit = ray.intersectObjects(hitboxes, false)[0], floor = ray.intersectObject(ground, false)[0];
+  const c = seeThrough.cut.value, shown = hitboxes.filter((h) => !(c.z > .3 && Math.hypot(h.position.x, h.position.z) > 8.3 && h.position.x * c.x + h.position.z * c.y > 2.6));   // 걷어 내서 안 보이는 문은 눌리지 않게
+  const hit = ray.intersectObjects(shown, false)[0], floor = ray.intersectObject(ground, false)[0];
   return { floor, target: hit && !(floor && floor.distance < hit.distance - 2) ? hit.object.userData.event : null };
 };
 const tapAt = (cx, cy) => {
@@ -1281,6 +1266,14 @@ const updateHover = (dt) => {                             // 걷는 동안에도
 };
 on(view, 'pointermove', (e) => { if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY }; });
 on(view, 'pointerleave', () => { mouse = null; hover = null; });
+// 두 손가락 벌리기, 휠 : 내 모습 시점의 거리 조절
+const fingers = new Map(); let pinch = 0;
+const zoomBy = (k) => { if (canMove() && cam.shot === 'top') cam.zoom = clamp(cam.zoom * k, .55, 2.1); };
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+on(view, 'pointerdown', (e) => { if (e.pointerType !== 'touch') return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { pinch = spread(); if (drag) drag.moved = true; } });
+on(view, 'pointermove', (e) => { if (!fingers.has(e.pointerId)) return; fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { const d = spread(); if (pinch > 0 && d > 0) zoomBy(pinch / d); pinch = d; } });
+for (const t of ['pointerup', 'pointercancel']) on(window, t, (e) => { fingers.delete(e.pointerId); });
+on(view, 'wheel', (e) => { zoomBy(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -120, 120) * .0016)); }, { passive: true });
 on(view, 'pointerdown', (e) => {
   if (sheet) return closeSheet();                         // 창 바깥을 누르면 닫힘
   if (!canMove() || drag) return;                         // 두 번째 손가락은 무시
@@ -1288,10 +1281,10 @@ on(view, 'pointerdown', (e) => {
   try { view.setPointerCapture(e.pointerId); } catch { /* 이미 끝난 포인터 */ }
 });
 on(view, 'pointermove', (e) => {
-  if (e.pointerId !== drag?.id) return;
+  if (e.pointerId !== drag?.id || fingers.size > 1) { if (e.pointerId === drag?.id) { drag.x = e.clientX; drag.y = e.clientY; } return; }
   if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 10) return;
   drag.moved = true; look.idle = 0; look.talkT = 0; look.tYaw += (e.clientX - drag.x) * .0055;
-  look.tPitch = clamp(look.tPitch + (e.clientY - drag.y) * .004, cam.shot === 'top' ? -1.35 : -.8, cam.shot === 'top' ? -.5 : .8);
+  look.tPitch = clamp(look.tPitch + (e.clientY - drag.y) * .004, cam.shot === 'top' ? -1.35 : -.8, cam.shot === 'top' ? -.16 : .8);
   drag.x = e.clientX; drag.y = e.clientY;
 });
 on(view, 'pointerup', (e) => {
@@ -1358,10 +1351,11 @@ function update(dt) {
   if (shot !== cam.shot) { cam.shot = shot; look.tPitch = REST[shot]; look.idle = 9; }
   look.idle += drag ? 0 : dt;
   if (shot === 'eye' && look.idle > 1.2 && me.goal && !drag) look.tYaw += wrap(me.face + Math.PI - look.tYaw) * Math.min(1, dt * 1.8);   // 눈높이에서는 걷는 쪽을 바라봄
+  if (shot === 'top' && look.idle > 1.2 && me.goal && !drag) { const off = wrap(me.face + Math.PI - look.tYaw); if (Math.abs(off) < 2.3) look.tYaw += off * Math.min(1, dt * .75); }   // 뒤따라갈 때는 천천히 돌고, 카메라 쪽으로 걸어올 때는 돌지 않음
   if (look.talkT > 0) { look.talkT -= dt; if (!drag && shot !== 'top') { const o = look.talk, a = Math.atan2(me.x - o.x, me.z - o.z) + (shot === 'show' ? .3 : 0); look.tYaw += wrap(a - look.tYaw) * Math.min(1, dt * 3); } }
   const q = Math.min(1, dt * 8), ease = Math.min(1, dt * 3.2); look.yaw += (look.tYaw - look.yaw) * q; look.pitch += (look.tPitch - look.pitch) * Math.min(1, dt * (drag ? 8 : 3.6));
   const [d, y, follow, fov] = {
-    top:   tall ? [18.5, .5, .85, 44] : [20, .3, .55, 34],
+    top:   [(tall ? 9.2 : 9.6) * cam.zoom * sc ** .35, me.lift * .8 + .85 * sc, 1, tall ? 58 : 44],
     eye:   [0, me.lift + 1.32 * sc ** .85, 1, tall ? 78 : 64],
     peek:  [0, 2.4, 1, tall ? 74 : 60],
     show:  [3.7 * sc ** .7, me.lift + 1.05 * sc, 1, tall ? 62 : 46],
@@ -1385,7 +1379,7 @@ function update(dt) {
   if (Math.abs(camera.fov - cam.fov) > .01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
   bitMat.uniforms.px.value = $('#app').clientHeight * ratio * .55 / Math.tan(camera.fov * Math.PI / 360);
   upper.visible = cam.cut < .12; seeThrough.cut.value.set(Math.sin(look.yaw), Math.cos(look.yaw), cam.cut);
-  me.root.visible = cam.d > 1.1; poseHands(inside);
+  me.root.visible = cam.d > 1.1;
   seeThrough.eyeB.value.copy(camera.position); seeThrough.eyeA.value.copy(camera.position).lerp(eye.set(me.x, me.lift + .9 * sc, me.z), cam.d > 1.1 ? .9 : 0);
 
   camera.updateMatrixWorld(); placeBubble(dt); updateHover(dt);
