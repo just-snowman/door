@@ -9,7 +9,6 @@
 const DOOR_CONFIG = {
   id: 'snow-forest-01',
   title: '눈 쌓인 숲속',
-  durationSec: 50,                    // 길만 따라 걸을 때의 산책 시간(초). 옆길로 돌아다닌 시간은 더해짐
   snowCount: 2400,                    // 눈송이 수 (느린 기기에서는 자동으로 줄어듦)
   colors: {
     sky:     '#0a1430',               // 밤하늘 위쪽
@@ -17,15 +16,31 @@ const DOOR_CONFIG = {
     ambient: '#9db4e6',               // 달빛과 전체 조명
     accent:  '#ffc06a',               // 가로등, 모닥불, 문틈의 빛, UI 강조
   },
-  eventTexts: [
-    '누군가 당신을 위해 켜 둔 불빛이에요',   // 이벤트 1: 마법 가로등
-    '잠시 손을 녹이고 가도 괜찮아요',        // 이벤트 2: 모닥불
-  ],
+  // 내 아바타의 옷. 몸은 그대로 두고 문마다 옷만 바꿈 (type은 아래 OUTFITS에 있는 이름)
+  outfit: { type: 'cape', main: '#c8403c', trim: '#f6ecd8', boots: '#6e4632' },
+  texts: {                            // 화면에 뜨는 짧은 문구
+    move:    '가고 싶은 곳을 눌러 보세요',
+    hint:    '눈 위의 발자국을 따라가 보세요',
+    lantern: '누군가 당신을 위해 켜 둔 불빛이에요',
+    bear:    '곰: 마시멜로 있는데, 같이 구워 먹을래?',
+    fox:     '여우: 나도 불 쬐러 갈래!',
+    lost:    '눈사람: 모자랑 목도리랑 당근을 잃어버렸어',
+    snowman: '눈사람: 고마워! 다시 따뜻해졌어',
+    pond:    '얼음 밑에서 빛나는 물고기가 따라와요',
+    fall:    '꽈당! 얼음이 미끄러워요',
+    fire:    '셋이 모여 앉으면 하늘이 열린대요',
+    aurora:  '하늘에 오로라가 펼쳐졌어요',
+    raw:     '아직 하얗고 말랑해요',
+    golden:  '겉은 바삭, 속은 사르르 녹아요',
+    burnt:   '조금 탔지만 불맛이 나요',
+  },
+  fireSeats: 3,                       // 모닥불에 이만큼 모여 앉으면 오로라가 뜸
+  item: { id: 'aurora-key', name: '오로라 열쇠', text: '이 문에서 얻은 물건이에요. 이 기기에 보관해 둘게요.' },
   nextDoorUrl: '',                    // 예: './door-02.html' (비워 두면 카드에 '준비 중'으로 표시)
   lobbyUrl:    './index.html',
 };
 
-/* GA4 연동 훅 : door_open / event_found / door_exit / portal_click
+/* GA4 연동 훅 : door_open / avatar_set / event_found / fire_sit / marshmallow_eat / item_get / door_exit / portal_click
    gtag가 있으면 그대로 전송합니다. 다른 도구를 쓰려면 이 함수만 교체하세요. */
 window.__onDoorEvent = window.__onDoorEvent || ((name, payload) => {
   if (typeof window.gtag === 'function') window.gtag('event', name, payload);
@@ -71,9 +86,34 @@ window.__onDoorEvent = window.__onDoorEvent || ((name, payload) => {
   .ctl:active { background: var(--fog); }
   .ctl svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
+  .ctl.main { background: var(--accent); color: #1d1407; font-weight: 600; }
+  #act { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); transform: translateX(-50%); white-space: nowrap; }
+  #keys { position: absolute; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 12px); width: 32px; height: 32px; color: #9ff5dc; }
+  #keys svg, #gift svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* 내 모습 고르기 */
+  #redo { min-height: 44px; padding: 0 16px; font-size: 15px; background: var(--sky); border-radius: 22px; }
+  #dress { position: absolute; inset: auto 0 0; padding: 20px 16px calc(env(safe-area-inset-bottom, 0px) + 22px); display: flex; flex-direction: column; align-items: center; gap: 14px; border-radius: 26px 26px 0 0; background: color-mix(in srgb, var(--sky) 88%, transparent); animation: rise .6s both; }
+  .row { display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .row span { width: 52px; font-size: 14px; }
+  #d-hair button { min-height: 44px; padding: 0 13px; border-radius: 22px; font-size: 15px; }
+  #d-hair [aria-pressed=true] { background: var(--ink); color: var(--sky); font-weight: 600; }
+  .dots button { width: 44px; height: 44px; padding: 6px; border-radius: 50%; }
+  .dots i { display: block; width: 100%; height: 100%; border-radius: 50%; }
+  .dots [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ink); }
+  @media (orientation: landscape) { #dress { inset: 0 0 0 auto; width: min(54%, 460px); justify-content: center; border-radius: 26px 0 0 26px; } }
+  #dress .main { padding: 0 30px; font-size: 16px; }
+
+  /* 아이템 획득 */
+  #gift { position: absolute; inset: auto 20px calc(env(safe-area-inset-bottom, 0px) + 24px); max-width: 380px; margin: auto; padding: 22px 24px 24px; border-radius: 24px; text-align: center; background: var(--sky); animation: rise .6s both; }
+  #gift i { display: block; width: 74px; height: 74px; margin: 0 auto 8px; color: #9ff5dc; filter: drop-shadow(0 0 14px #46e0b0); }
+  #gift h2 { font: 700 22px/1.4 var(--serif); } #gift p { margin: 6px 0 18px; font-size: 15px; line-height: 1.5; }
+  #gift button { padding: 13px 32px; border-radius: 26px; background: #9ff5dc; color: #06281f; font-size: 16px; font-weight: 600; }
+  @keyframes rise { from { opacity: 0; transform: translateY(20px); } }
+
   /* 이벤트 캡슐 문구 */
   #capsule {
-    position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+    position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 148px);
     width: max-content; max-width: calc(100% - 40px); padding: 13px 22px; border-radius: 26px; text-align: center;
     background: color-mix(in srgb, var(--sky) 80%, transparent); font-size: 16px; line-height: 1.45;
     opacity: 0; transform: translate(-50%, 10px); transition: opacity .5s, transform .5s;
@@ -140,18 +180,20 @@ window.__onDoorEvent = window.__onDoorEvent || ((name, payload) => {
 
   <div id="hud" inert>
     <div id="bar"><i></i></div>
-    <div id="count">발견 0/2</div>
+    <div id="count">발견 0/6</div>
+    <div id="keys" role="img" hidden></div>
     <div id="capsule" role="status"></div>
     <div class="left">
       <button class="ctl text" id="exit">문 나가기</button>
       <button class="ctl" id="mute" aria-label="소리 끄기"></button>
     </div>
-    <div class="right"><button class="ctl" id="pause" aria-label="일시정지"></button></div>
+    <button class="ctl text main" id="act" hidden></button>
+    <div class="right"><button class="ctl text" id="viewmode"></button></div>
   </div>
 
   <div id="intro">
     <div class="leaf l"></div><div class="leaf r"></div><div id="seam"></div>
-    <div id="sign"><h1></h1><button id="go" disabled>여는 중</button></div>
+    <div id="sign"><h1></h1><button id="go" disabled>여는 중</button><button id="redo" hidden>내 모습 바꾸기</button></div>
   </div>
 
   <div id="portal" role="dialog" aria-modal="true" aria-labelledby="ptitle" hidden>
@@ -162,6 +204,14 @@ window.__onDoorEvent = window.__onDoorEvent || ((name, payload) => {
     </div>
     <button id="back">계속 산책하기</button>
   </div>
+
+  <div id="dress" role="dialog" aria-label="내 모습 고르기" hidden>
+    <div class="row" id="d-hair"></div>
+    <div class="row dots" id="d-tint"><span>머리색</span></div>
+    <div class="row dots" id="d-cloth"><span>옷 색</span></div>
+    <button class="ctl text main" id="d-go">이 모습으로 산책하기</button>
+  </div>
+  <div id="gift" role="dialog" aria-labelledby="gname" hidden><i></i><h2 id="gname"></h2><p></p><button>간직하기</button></div>
 
   <div id="veil"></div>
   <div id="fail" hidden></div>
@@ -182,10 +232,11 @@ $('#sign h1').textContent = C.title;
 $('#view').setAttribute('aria-label', `${C.title} 3D 산책 공간`);
 for (const k of ['sky', 'fog', 'accent']) document.documentElement.style.setProperty('--' + k, C.colors[k]);
 
-const state = { started: false, paused: false, portal: false, done: false, muted: false, walk: 0, sec: 0, pace: 0, found: new Set(), exits: new Set() };
+const TOTAL = 6;                                          // 가로등, 곰, 여우, 눈사람, 연못, 오로라
+const state = { started: false, portal: false, muted: false, sec: 0, found: new Set(), exits: new Set(), view: 'avatar' };
 const emit = (name, extra = {}) => {
   try {
-    window.__onDoorEvent?.(name, { door_id: C.id, door_title: C.title, progress: +clamp(state.walk / C.durationSec, 0, 1).toFixed(2), found: state.found.size, ...extra });
+    window.__onDoorEvent?.(name, { door_id: C.id, door_title: C.title, progress: state.found.size / TOTAL, found: state.found.size, ...extra });
   } catch (e) { console.warn('[door event]', e); }        // 분석 코드 오류가 체험을 막지 않도록
 };
 const fail = (msg) => { $('#fail').textContent = msg; $('#fail').hidden = false; };
@@ -223,7 +274,7 @@ scene.fog = new THREE.FogExp2(FOG, 0.027);
 const camera = new THREE.PerspectiveCamera(66, 1, 0.1, 220);
 camera.rotation.order = 'YXZ';
 
-scene.add(new THREE.HemisphereLight(AMB, FOG, 1.5));
+const hemi = new THREE.HemisphereLight(AMB, FOG, 1.5); scene.add(hemi);
 const moonLight = new THREE.DirectionalLight(AMB, 1.7);
 moonLight.position.set(-14, 22, -18);
 scene.add(moonLight);
@@ -244,15 +295,35 @@ const glow = (color, size, opacity = 1) => {
 
 // 카메라를 따라다니는 하늘 (그라데이션 + 별 + 달)
 const sky = new THREE.Group(); scene.add(sky);
-sky.add(new THREE.Mesh(new THREE.SphereGeometry(150, 24, 16), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, uniforms: { a: { value: SKY }, b: { value: FOG } },
-  vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-  fragmentShader: `uniform vec3 a, b; varying float h;
-    void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(.02, .55, h)), 1.);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, uniforms: { a: { value: SKY }, b: { value: FOG }, t: { value: 0 }, k: { value: 0 } },
+  vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  // k > 0 이면 오로라 : 하늘 높이마다 놓인 얇은 빛 띠를 아래에서 위로 겹쳐 커튼처럼 보이게 함
+  fragmentShader: `uniform vec3 a, b; uniform float t, k; varying vec3 d;
+    float h2(vec2 p){ p = fract(p * vec2(.1031, .1137)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
+    float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+      return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+    void main(){
+      vec3 v = normalize(d), c = mix(b, a, smoothstep(.02, .55, v.y));
+      if (k > .001 && v.y > .03) {
+        vec3 glow = vec3(0.);
+        for (int i = 0; i < 18; i++) {
+          float s = (float(i) + h2(gl_FragCoord.xy)) / 18.;
+          vec2 p = v.xz / (v.y + .16) * (1.15 + s * .75);
+          p += vec2(n2(p * .8 + t * .05), n2(p * .8 + 7. - t * .04)) * 1.7;
+          float band = pow(1. - abs(n2(p * vec2(.55, 1.15) + vec2(t * .025, 0.)) * 2. - 1.), 9.);
+          float ray = .55 + .45 * n2(p * 7. + t * .12);
+          vec3 hue = mix(vec3(.10, 1., .58), mix(vec3(.12, .62, .95), vec3(.72, .28, .95), smoothstep(.45, 1., s)), smoothstep(.12, .6, s));
+          glow += hue * band * ray * exp(-s * 1.9);
+        }
+        c += glow * .19 * k * smoothstep(.03, .24, v.y);
+      }
+      gl_FragColor = vec4(c, 1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }`,
-})));
+});
+const dome = new THREE.Mesh(new THREE.SphereGeometry(150, 32, 20), skyMat); dome.renderOrder = 1; sky.add(dome);   // 나무와 땅 뒤에만 그려 비용을 줄임
 {
   const p = [];
   for (let i = 0; i < 260; i++) {
@@ -267,7 +338,7 @@ sky.add(new THREE.Mesh(new THREE.SphereGeometry(150, 24, 16), new THREE.ShaderMa
   sky.add(halo, disc);
 }
 
-/* ───────────── 2. 산책 경로와 눈밭 ───────────── */
+/* ───────────── 2. 오솔길, 배치, 눈밭 ───────────── */
 const curve = new THREE.CatmullRomCurve3([
   V(0, 0, 4), V(1.2, 0, -4), V(-1.6, 0, -13), V(1.8, 0, -22), V(-1.2, 0, -31), V(.6, 0, -39), V(0, 0, -45),
 ]);
@@ -277,9 +348,12 @@ const DOOR_POS = END.clone().addScaledVector(END_DIR, 4.2);
 const trail = curve.getSpacedPoints(160);
 for (let i = 1; i <= 12; i++) trail.push(END.clone().addScaledVector(END_DIR, i * .5));
 const distToPath = (x, z) => { let m = 1e9; for (const p of trail) m = Math.min(m, (p.x - x) ** 2 + (p.z - z) ** 2); return Math.sqrt(m); };
+const POND = V(14, 0, -33), POND_R = 6.4, ICE_Y = .16;       // 얼어붙은 연못
+const onIce = (x, z) => Math.hypot(x - POND.x, z - POND.z) < POND_R - .3;
 const heightAt = (x, z, d = distToPath(x, z)) => {        // 길은 낮고 평평, 바깥은 눈 둔덕
   const bumps = Math.sin(x * .55 + z * .21) * Math.cos(z * .43 - x * .17) * .28 + Math.sin(x * 1.7 + z * 1.3) * .05;
-  return smooth(.55, 2.6, d) * (.34 + bumps) + smooth(8, 30, d) * 1.6;
+  const h = smooth(.55, 2.6, d) * (.34 + bumps) + smooth(8, 30, d) * 1.6, k = smooth(POND_R - .6, POND_R + 3, Math.hypot(x - POND.x, z - POND.z));
+  return ICE_Y + (h - ICE_Y) * k;
 };
 // 경로 u 지점의 오른쪽(+)/왼쪽(-) 옆자리
 const beside = (u, off) => {
@@ -290,25 +364,31 @@ const beside = (u, off) => {
 const LANTERN = beside(.37, 1.75), FIRE = beside(.69, -2.5);
 
 /* 나무 배치 : 경로, 이벤트, 출구 문과 겹치지 않게 */
-const hero = beside(.71, -4.9);
+const hero = beside(.71, -5.6);
+const BEAR_HOME = V(-20, 0, -21), FOX_HOME = V(17, 0, -13), SNOWMAN = V(-9.5, 0, -5);
+const LOST = { hat: V(22.5, 0, -27), scarf: V(9, 0, -3.5), carrot: V(-13, 0, -40) };   // 눈사람이 잃어버린 물건의 자리
+const clearings = [[BEAR_HOME, 3.2], [FOX_HOME, 3], [SNOWMAN, 2.8], [POND, 7.6], ...Object.values(LOST).map((p) => [p, 1.7])];
+const CENTER = V(0, 0, -21), ROAM = 38;                    // 돌아다닐 수 있는 원의 중심과 반지름(m)
 // 다가가는 동안 이벤트가 나무에 가리지 않도록 비워 둘 시야선
 const sightlines = [[.12, LANTERN], [.2, LANTERN], [.28, LANTERN], [.46, FIRE], [.53, FIRE], [.6, FIRE]].map(([u, e]) => [curve.getPointAt(u), e]);
 const trees = [{ x: hero.x, z: hero.z, s: 1.75, r: 1 }];
-for (let tries = 0; trees.length < 380 && tries < 12000; tries++) {
+for (let tries = 0; trees.length < 430 && tries < 14000; tries++) {
   const s = .75 + rnd() * .95;
-  let x = (rnd() - .5) * 70, z = 36 - rnd() * 118;
-  if (tries % 3 === 0) {                                  // 일부는 길 가까이에 심어 오솔길 느낌을 냄
+  let x = (rnd() - .5) * 112, z = 36 - rnd() * 116;
+  if (tries % 6 === 0) {                                  // 일부는 길 가까이에 심어 오솔길 느낌을 냄
     const p = trail[Math.floor(rnd() * trail.length)], side = rnd() < .5 ? -1 : 1;
     x = p.x + side * (2.3 + rnd() * 2.5); z = p.z;
   }
   if (distToPath(x, z) < .95 + s * 1.25) continue;
-  if (Math.hypot(x - FIRE.x, z - FIRE.z) < 3 + s || Math.hypot(x - LANTERN.x, z - LANTERN.z) < 1.4 + s) continue;
+  if (Math.hypot(x - FIRE.x, z - FIRE.z) < 3.4 + s || Math.hypot(x - LANTERN.x, z - LANTERN.z) < 1.4 + s) continue;
+  if (clearings.some(([p, d]) => Math.hypot(x - p.x, z - p.z) < d + s)) continue;
   if (Math.hypot(x - DOOR_POS.x, z - DOOR_POS.z) < 2 + s) continue;
   if (sightlines.some(([a, b]) => { const l = V(b.x - a.x, 0, b.z - a.z), k = clamp(((x - a.x) * l.x + (z - a.z) * l.z) / l.lengthSq(), 0, 1); return Math.hypot(a.x + l.x * k - x, a.z + l.z * k - z) < .4 + s * 1.35; })) continue;
-  if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < (t.s + s) * .95)) continue;
+  if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < (t.s + s) * 1.3)) continue;
   trees.push({ x, z, s, r: rnd() * 6.28 });
 }
 
+let ground;
 // 눈밭 : 정점 색으로 길과 나무 밑 그늘을 표현 (그림자맵 없이 가볍게)
 {
   const g = new THREE.PlaneGeometry(130, 170, 110, 150).rotateX(-Math.PI / 2).translate(0, 0, -25);
@@ -316,21 +396,21 @@ for (let tries = 0; trees.length < 380 && tries < 12000; tries++) {
   const snow = col('#f3f7ff'), shade = AMB.clone().lerp(FOG, .45), k = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), z = p.getZ(i), d = distToPath(x, z);
-    p.setY(i, heightAt(x, z, d));
+    const deep = 1 - smooth(POND_R - 2.2, POND_R + .4, Math.hypot(x - POND.x, z - POND.z)); p.setY(i, heightAt(x, z, d) - deep * .9);
     let dark = (1 - smooth(.5, 1.3, d)) * .55;
-    for (const t of trees) { const q = Math.hypot(t.x - x, t.z - z) / (t.s * 1.7); if (q < 1) dark = Math.max(dark, (1 - q) * .85); }
-    k.copy(snow).lerp(shade, dark).toArray(c, i * 3);
+    for (const t of trees) { const dx = t.x - x, dz = t.z - z, R = t.s * 1.7; if (dx > R || dx < -R || dz > R || dz < -R) continue; const q = Math.sqrt(dx * dx + dz * dz) / R; if (q < 1) dark = Math.max(dark, (1 - q) * .85); }
+    k.copy(snow).lerp(shade, dark).lerp(SKY, deep * .85).toArray(c, i * 3);
   }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals();
-  scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
+  ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })); scene.add(ground);
 }
 
 /* ───────────── 3. 나무, 발자국 (InstancedMesh) ───────────── */
 // 여러 도형을 색을 입혀 하나로 합치는 작은 도우미
-const merge = (parts) => {
+const merge = (parts, soft = false) => {                  // soft: 둥근 음영(캐릭터용)
   const pos = [], nor = [], clr = [];
   for (const [geo, color] of parts) {
-    const g = geo.index ? geo.toNonIndexed() : geo.clone(); g.computeVertexNormals(); const c = col(color);
+    const g = geo.index ? geo.toNonIndexed() : geo.clone(); if (!soft) g.computeVertexNormals(); const c = col(color);
     pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
     for (let i = 0; i < g.attributes.position.count; i++) clr.push(c.r, c.g, c.b);
     geo.dispose(); g.dispose();
@@ -344,6 +424,19 @@ const merge = (parts) => {
 const cone = (r, h, y, n = 9) => new THREE.ConeGeometry(r, h, n).translate(0, y, 0);
 const cyl = (r1, r2, h, y, n = 7) => new THREE.CylinderGeometry(r1, r2, h, n).translate(0, y, 0);
 const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
+// 나무 재질 : 카메라와 아바타 사이(또는 눈앞)를 가리는 부분만 점점이 투명해짐
+const seeThrough = { eyeA: { value: V(0, 0, 0) }, eyeB: { value: V(0, 0, 0) } };
+const treeMat = solid.clone();
+treeMat.onBeforeCompile = (sh) => {
+  Object.assign(sh.uniforms, seeThrough);
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvAt = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; uniform vec3 eyeA, eyeB;')
+    .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      vec3 ab = eyeB - eyeA, ap = vAt - eyeA; float len = max(dot(ab, ab), 1e-4);
+      float gap = length(ap - ab * clamp(dot(ap, ab) / len, 0., 1.));
+      if (smoothstep(.75, 1.7, gap) < fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.0671, .00584))))) discard;`);
+};
 const tmp = new THREE.Object3D();
 {
   const leaf = '#2f5560', snow = '#f1f6ff';
@@ -353,7 +446,7 @@ const tmp = new THREE.Object3D();
     [cone(1.02, 1.5, 2.6), leaf],  [cone(.78, 1.16, 2.8), snow],
     [cone(.72, 1.3, 3.5), leaf],   [cone(.56, 1.03, 3.67), snow],
   ]);
-  const m = new THREE.InstancedMesh(geo, solid, trees.length), tint = new THREE.Color();
+  const m = new THREE.InstancedMesh(geo, treeMat, trees.length), tint = new THREE.Color();
   trees.forEach((t, i) => {
     tmp.position.set(t.x, heightAt(t.x, t.z) - .06, t.z); tmp.rotation.set((rnd() - .5) * .06, t.r, (rnd() - .5) * .06);
     t.h = t.s * (.95 + rnd() * .35); tmp.scale.set(t.s, t.h, t.s); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix);
@@ -368,16 +461,22 @@ const makePrints = (n, opacity) => {
   tmp.scale.setScalar(0); tmp.updateMatrix(); for (let i = 0; i < n; i++) m.setMatrixAt(i, tmp.matrix);
   m.frustumCulled = false; scene.add(m); return m;
 };
-const putPrint = (m, i, x, z, yaw, side) => {
+const putPrint = (m, i, x, z, yaw, side, size = 1) => {
   const px = x + Math.cos(yaw) * side, pz = z - Math.sin(yaw) * side, h = heightAt(px, pz), e = .15;
   tmp.position.set(px, h + .03, pz); tmp.rotation.set(Math.atan2(heightAt(px, pz + e) - h, e), yaw, -Math.atan2(heightAt(px + e, pz) - h, e));
-  tmp.scale.setScalar(1); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix); m.instanceMatrix.needsUpdate = true;
+  tmp.scale.setScalar(size); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix); m.instanceMatrix.needsUpdate = true;
 };
 {
   const n = Math.floor(PATH_LEN / .62), m = makePrints(n, .5);
   for (let i = 0; i < n; i++) { const p = curve.getPointAt((i + .5) / n), t = curve.getTangentAt((i + .5) / n); putPrint(m, i, p.x, p.z, Math.atan2(-t.x, -t.z), i % 2 ? .17 : -.17); }
 }
-const MY_PRINTS = 160, myPrints = makePrints(MY_PRINTS, .62);       // 오래된 발자국부터 다시 사용
+// 오솔길에서 곰과 여우가 있는 곳으로 이어지는 발자국
+for (const [u, home, size, gap, wide] of [[.33, BEAR_HOME, 1.75, .72, .24], [.17, FOX_HOME, .62, .46, .1]]) {
+  const a = curve.getPointAt(u), mid = a.clone().lerp(home, .5).add(V(0, 0, 3.2)), way = new THREE.QuadraticBezierCurve3(a, mid, home);
+  const n = Math.floor((way.getLength() - 1.4) / gap), m = makePrints(n, .55);
+  for (let i = 0; i < n; i++) { const k = (i + .6) / (way.getLength() / gap), p = way.getPointAt(k), t = way.getTangentAt(k); putPrint(m, i, p.x, p.z, Math.atan2(-t.x, -t.z), i % 2 ? wide : -wide, size); }
+}
+const MY_PRINTS = 260, myPrints = makePrints(MY_PRINTS, .62); let printAt = 0;   // 오래된 발자국부터 다시 사용
 
 /* ───────────── 4. 내리는 눈 (Points, 움직임은 GPU에서) ───────────── */
 const SNOW_MAX = C.snowCount || 2400;
@@ -402,20 +501,19 @@ const snowMat = new THREE.ShaderMaterial({
   const m = snowMat.userData.points = new THREE.Points(g, snowMat); m.frustumCulled = false; m.renderOrder = 5; scene.add(m);
 }
 
-/* ───────────── 5. 이벤트 오브젝트 2개 ───────────── */
+/* ───────────── 5. 가로등, 모닥불, 문 ───────────── */
 const hitboxes = [];
 // 공통 이벤트 틀 : base(은은한 밝기), pulse(터치 순간 1 → 0)
-const makeEvent = (index, id, pos, hitY, hitR, lightPower, sound) => {
-  const e = { index, id, pos: pos.clone().setY(pos.y + hitY), hitR, lightPower, sound, pulse: 0, base: 1 };
-  e.light = new THREE.PointLight(ACC, lightPower, 14, 1.8); e.light.position.copy(e.pos);
+const makeEvent = (id, pos, hitY, hitR, lightPower, sound) => {
+  const e = { id, pos: pos.clone().setY(pos.y + hitY), hitR, lightPower, sound, pulse: 0, base: 1 };
+  if (lightPower) { e.light = new THREE.PointLight(ACC, lightPower, 14, 1.8); e.light.position.copy(e.pos); scene.add(e.light); }
   e.hit = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6)); e.hit.visible = false;   // 보이지 않지만 레이캐스트에는 잡힘
-  e.hit.position.copy(e.pos); e.hit.userData.event = e;
-  scene.add(e.light, e.hit); hitboxes.push(e.hit); return e;
+  e.hit.position.copy(e.pos); e.hit.userData.event = e; scene.add(e.hit); hitboxes.push(e.hit); return e;
 };
 
 // 이벤트 1 : 길가의 마법 가로등 (덩굴이 감긴 지팡이 기둥 + 떠 있는 수정 등불 + 도는 고리 + 빛의 정령)
 const MOTES = 34, motes = { pos: new Float32Array(MOTES * 3), clr: new Float32Array(MOTES * 3), seed: Array.from({ length: MOTES }, () => [rnd(), rnd(), rnd()]), spin: 0 };
-const lantern = makeEvent(0, 'lantern', LANTERN, 1.95, .95, 7, 'bell');
+const lantern = makeEvent('lantern', LANTERN, 1.95, .95, 7, 'bell');
 {
   const g = new THREE.Group(); g.position.copy(LANTERN); g.lookAt(curve.getPointAt(.33).setY(LANTERN.y)); scene.add(g);
   const tube = (pts, r, n, k = 6) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), n, r, k);
@@ -456,8 +554,10 @@ const lantern = makeEvent(0, 'lantern', LANTERN, 1.95, .95, 7, 'bell');
   lantern.core.getWorldPosition(lantern.pos); lantern.hit.position.copy(lantern.pos); lantern.light.position.copy(lantern.pos);
 }
 
-// 이벤트 2 : 눈 덮인 나무 아래 모닥불
-const fire = makeEvent(1, 'campfire', FIRE, .45, 1.05, 8, 'warm');
+// 이벤트 2 : 눈 덮인 나무 아래 모닥불과 통나무 의자 6개
+const seatAngle = (i) => i * Math.PI / 3 + .35, SEAT_R = 1.65;
+const seatAt = (i, y = 0) => { const x = Math.sin(seatAngle(i)) * SEAT_R, z = Math.cos(seatAngle(i)) * SEAT_R; return [x, heightAt(FIRE.x + x, FIRE.z + z) - FIRE.y + .13 + y, z]; };
+const fire = makeEvent('fire', FIRE, .45, 1.05, 8, 'warm');
 const EMBERS = 90, ember = { i: 0, pos: new Float32Array(EMBERS * 3).fill(-99), clr: new Float32Array(EMBERS * 3), vel: new Float32Array(EMBERS * 3), age: new Float32Array(EMBERS).fill(1), acc: 0 };
 const flameColor = ACC.clone().offsetHSL(-.045, .1, -.08);
 fire.light.color.copy(flameColor); fire.light.position.y += .35;
@@ -466,6 +566,7 @@ fire.light.color.copy(flameColor); fire.light.position.y += .35;
   const parts = [];
   for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; parts.push([new THREE.IcosahedronGeometry(.13 + rnd() * .04, 0).translate(Math.cos(a) * .52, .05, Math.sin(a) * .52), i % 3 ? '#6f7890' : '#dfe8fa']); }
   for (let i = 0; i < 4; i++) parts.push([new THREE.CylinderGeometry(.055, .065, .85, 6).rotateZ(1.15).translate(0, .15, 0).rotateY(i * .8), '#5b3b2c']);
+  for (let i = 0; i < 6; i++) parts.push([new THREE.CylinderGeometry(.21, .23, .34, 9).translate(...seatAt(i)), '#6b4a3a'], [new THREE.CylinderGeometry(.19, .21, .05, 9).translate(...seatAt(i, .19)), '#f1f6ff']);
   g.add(new THREE.Mesh(merge(parts), solid));
   fire.flames = [[.23, .8, flameColor, .6], [.16, .58, ACC, .5], [.085, .36, ACC, .8]].map(([r, h, color, opacity]) => {
     const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7).translate(0, h / 2, 0), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
@@ -503,10 +604,10 @@ const updateEmbers = (dt) => {
   }
   ember.mesh.geometry.attributes.position.needsUpdate = ember.mesh.geometry.attributes.color.needsUpdate = true;
 };
-const events = [lantern, fire];
+const events = [lantern, fire];                           // 매 프레임 빛이 일렁이는 것들
 
-/* 산책 끝에서 기다리는 문 */
-const door = {};
+/* 오솔길 끝에서 기다리는 문 */
+const door = makeEvent('door', DOOR_POS, 1.25, 1.35, 0);
 {
   const g = new THREE.Group(); g.position.copy(DOOR_POS); g.lookAt(END.clone().setY(DOOR_POS.y)); scene.add(g);
   const wood = '#6a4c3e';
@@ -526,6 +627,179 @@ const door = {};
   door.light = new THREE.PointLight(ACC, 6, 12, 1.8); door.light.position.set(.3, 1.3, 1);
   g.add(door.pane, door.leaf, door.glow, door.light);
 }
+
+/* ───────────── 5-2. 캐릭터 : 나, 곰, 여우 ───────────── */
+const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, 16, 12).scale(sx, sy, sz).translate(x, y, z);
+const skinMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });   // 그늘에서도 얼굴이 보이도록 제 색을 조금 스스로 냄
+skinMat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * .2;'); };
+const softMesh = (parts) => new THREE.Mesh(merge(parts, true), skinMat);
+const shadowMat = new THREE.MeshBasicMaterial({ map: glowTex, color: SKY.clone(), transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+const makeActor = (x, z, size, speed, stride) => {
+  const o = { x, z, y: heightAt(x, z), face: 0, sit: 0, sitting: false, move: 0, phase: 0, stride: 0, step: 0, bend: 0, goal: null, seat: -1, size, speed, strideLen: stride, wave: 0, root: new THREE.Group(), body: new THREE.Group() };
+  o.shade = new THREE.Mesh(new THREE.PlaneGeometry(size * 1.5, size * 1.5).rotateX(-Math.PI / 2), shadowMat); o.shade.position.y = .05;
+  o.root.add(o.body, o.shade); scene.add(o.root); return o;
+};
+const pivot = (parent, x, y, z, mesh) => { const g = new THREE.Group(); g.position.set(x, y, z); g.add(mesh); parent.add(g); return g; };
+
+// 두 발로 걷는 캐릭터의 공통 동작 (나, 곰)
+const poseBiped = (o, hip, seatY, waddle) => {
+  const sw = Math.sin(o.phase) * o.move * .62, s = o.sit;
+  o.legL.rotation.x = sw * (1 - s) - 1.42 * s; o.legR.rotation.x = -sw * (1 - s) - 1.42 * s;
+  o.armL.rotation.x = -sw * .9 * (1 - s) - .75 * s; o.armR.rotation.x = sw * .9 * (1 - s) - (.75 + (o.hold || 0) * .5) * s;
+  o.armL.rotation.z = .16; o.armR.rotation.z = -.16;
+  if (o.lamp) { o.armL.rotation.z = .62; o.armL.rotation.x = o.armL.rotation.x * .4 - .3; }   // 랜턴을 든 팔
+  if (o.wave > 0) { o.armR.rotation.x = 0; o.armR.rotation.z = -2.5 + Math.sin(clock * 9) * .35; }
+  const f = o.fallen || 0;                                // 얼음에서 넘어질 때 : 뒤로 벌러덩, 팔다리는 위로
+  if (f) { o.legL.rotation.x = -.9 * f; o.legR.rotation.x = -.6 * f; o.armL.rotation.z = .16 + 1.7 * f; o.armR.rotation.z = -.16 - 1.7 * f; }
+  o.body.rotation.x = -1.45 * f; if (o.lamp) o.lamp.rotation.set(-o.armL.rotation.x, 0, -o.armL.rotation.z);
+  o.body.position.y = Math.abs(Math.cos(o.phase)) * .05 * o.move * o.size - (hip - seatY) * s + Math.sin(clock * 1.9 + o.x) * .008 + .2 * f;
+  o.body.rotation.z = Math.sin(o.phase) * waddle * o.move; o.head.rotation.x = -.12 * s * (o.gaze || 0); o.head.rotation.y = Math.sin(clock * .5 + o.z) * .16 * (1 - o.move);
+};
+
+// 나 : 머리가 큰 2등신 꼬마. 몸(얼굴, 팔다리)은 그대로 두고 머리와 옷만 갈아입힘
+const me = makeActor(0, 4, .8, 2.3, .62); me.face = Math.PI;
+{
+  const skin = '#f7d0b3', dark = '#35262f', b = me.body;
+  b.add(softMesh([[new THREE.CylinderGeometry(.13, .19, .34, 14).translate(0, .43, 0), '#8c93b8']]));
+  me.head = pivot(b, 0, .92, 0, softMesh([
+    [ball(.32, 0, 0, 0, 1.04, .95, .98), skin],
+    [ball(.034, -.115, -.02, .305, .9, 1.35, .5), dark], [ball(.034, .115, -.02, .305, .9, 1.35, .5), dark], [ball(.011, -.105, .005, .325), '#fff'], [ball(.011, .125, .005, .325), '#fff'],
+    [ball(.052, -.19, -.095, .265, 1.15, .7, .4), '#f29a8b'], [ball(.052, .19, -.095, .265, 1.15, .7, .4), '#f29a8b'], [ball(.018, 0, -.1, .315, 1.5, .55, .5), '#b8605a'],
+  ]));
+  const arm = () => softMesh([[new THREE.CapsuleGeometry(.05, .16, 4, 10).translate(0, -.12, 0), '#8c93b8'], [ball(.055, 0, -.26, 0), skin]]);
+  const leg = () => softMesh([[new THREE.CylinderGeometry(.062, .058, .24, 10).translate(0, -.12, 0), dark]]);
+  me.armL = pivot(b, .17, .57, .02, arm()); me.armR = pivot(b, -.17, .57, .02, arm()); me.legL = pivot(b, .085, .3, 0, leg()); me.legR = pivot(b, -.085, .3, 0, leg());
+}
+/* 머리 모양 : [이름, 앞쪽에 보이는 부분, 모자나 후드가 없을 때만 보이는 뒤쪽] */
+const HAIRS = {
+  short:    ['짧은 머리', () => [], () => []],
+  bob:      ['단발', () => [-1, 1].map((k) => ball(.1, k * .285, -.13, .1, .75, 1.7, 1)), () => [ball(.3, 0, -.12, -.12, 1.1, .8, .8)]],
+  long:     ['긴 머리', () => [-1, 1].map((k) => new THREE.CapsuleGeometry(.075, .42, 5, 12).rotateX(-.2).rotateZ(k * .1).translate(k * .265, -.36, .17)), () => [ball(.27, 0, -.32, -.16, 1.05, 1.5, .6)]],
+  pigtails: ['양갈래', () => [-1, 1].flatMap((k) => [ball(.075, k * .33, -.2, .17), ball(.105, k * .37, -.36, .2, .9, 1.5, .9)]), () => []],
+};
+/* 옷장 : 새 옷은 여기에 함수로 추가하고 DOOR_CONFIG.outfit.type으로 고름 */
+const OUTFITS = {
+  // 후드 망토 + 목도리 + 장화 + 작은 랜턴
+  cape(put, o, { main, trim, boots }) {
+    put(o.body, softMesh([
+      [new THREE.CylinderGeometry(.15, .37, .46, 20, 1).translate(0, .45, -.015), main], [new THREE.CylinderGeometry(.372, .385, .05, 20).translate(0, .215, -.015), trim],
+      [new THREE.TorusGeometry(.165, .062, 8, 20).rotateX(Math.PI / 2).translate(0, .665, .01), trim], [new THREE.BoxGeometry(.095, .24, .045).rotateX(-.42).rotateZ(.12).translate(.08, .53, .24), trim],
+    ]));
+    put(o.head, softMesh([                                // 얼굴 쪽이 열린 후드
+      [new THREE.SphereGeometry(.392, 22, 16, 0, Math.PI * 2, 0, 2.0).rotateX(-1.02).translate(0, .02, -.03), main], [new THREE.ConeGeometry(.13, .22, 12).rotateX(-1.1).translate(0, .3, -.33), main],
+    ]));
+    for (const a of [o.armL, o.armR]) put(a, softMesh([[new THREE.CylinderGeometry(.06, .095, .2, 12).translate(0, -.1, 0), main], [new THREE.CylinderGeometry(.097, .097, .035, 12).translate(0, -.2, 0), trim]]));
+    for (const l of [o.legL, o.legR]) put(l, softMesh([[new THREE.CylinderGeometry(.08, .078, .15, 12).translate(0, -.19, 0), boots], [ball(.09, 0, -.255, .035, .95, .55, 1.4), boots], [new THREE.CylinderGeometry(.086, .086, .035, 12).translate(0, -.115, 0), trim]]));
+    const lamp = pivot(o.armL, 0, -.27, .03, softMesh([[new THREE.CylinderGeometry(.01, .01, .1, 5).translate(0, -.04, 0), '#5a4a3a'], [new THREE.ConeGeometry(.07, .06, 8).translate(0, -.1, 0), '#5a4a3a'], [new THREE.CylinderGeometry(.06, .06, .025, 8).translate(0, -.245, 0), '#5a4a3a']]));
+    const flame = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .11, 8).translate(0, -.18, 0), new THREE.MeshBasicMaterial({ color: ACC })), halo = glow(ACC, .6, .7); halo.position.y = -.18; lamp.add(flame, halo); put(o.armL, lamp); o.lamp = lamp;
+    return { hooded: true };
+  },
+};
+// 내 모습 : 처음에 한 번 고르면 모든 문이 같은 저장 칸('door.me')을 함께 씀
+const HAIR_COLORS = [['검정', '#2f2529'], ['갈색', '#6a4330'], ['주황', '#c0703a'], ['금발', '#e6be72'], ['은색', '#ccd0de']];
+const CLOTH_COLORS = [['빨강', C.outfit.main], ['파랑', '#3c78b4'], ['초록', '#4b8a5c'], ['노랑', '#dda235'], ['보라', '#8560ad']];
+const looks = { hair: 'short', hairColor: 1, color: 0, saved: false };
+try { const v = JSON.parse(localStorage.getItem('door.me')); if (v && HAIRS[v.hair]) Object.assign(looks, { hair: v.hair, hairColor: HAIR_COLORS[v.hairColor] ? v.hairColor : 1, color: CLOTH_COLORS[v.color] ? v.color : 0, saved: true }); } catch { /* 기본 모습 */ }
+const dress = (o) => {
+  for (const m of o.wear || []) { m.removeFromParent(); m.traverse((c) => { if (!c.isSprite) c.geometry?.dispose(); }); }
+  o.wear = []; o.lamp = null; const put = (parent, m) => { parent.add(m); o.wear.push(m); };
+  const { hooded } = (OUTFITS[C.outfit.type] || OUTFITS.cape)(put, o, { ...C.outfit, main: CLOTH_COLORS[looks.color][1] }) || {};
+  const [, front, back] = HAIRS[looks.hair], tint = HAIR_COLORS[looks.hairColor][1];
+  put(o.head, softMesh([ball(.335, 0, .05, -.05, 1.02, 1, .96), ...[-.34, .24].map((a) => new THREE.SphereGeometry(.345, 24, 12, 0, Math.PI * 2, 0, 1.16).rotateX(.12).rotateZ(a).translate(0, .005, .01)), ...front(), ...(hooded ? [] : back())].map((g) => [g, tint])));
+};
+dress(me);
+
+// 곰 : 두 발로 뒤뚱뒤뚱 걷는 순한 곰
+const bear = makeActor(BEAR_HOME.x, BEAR_HOME.z, 1.7, 2.1, .85);
+{
+  const fur = '#7b5340', light = '#c9a183', dark = '#2e211f', b = bear.body;
+  b.add(softMesh([[ball(.6, 0, 1.08, 0, 1, 1.18, .9), fur], [ball(.46, 0, 1.0, .19, .95, 1.15, .85), light], [ball(.13, 0, .66, -.54), fur],
+    [new THREE.TorusGeometry(.35, .085, 8, 20).rotateX(Math.PI / 2).translate(0, 1.66, .02), '#4d8f8b'], [new THREE.BoxGeometry(.17, .46, .07).rotateX(-.2).translate(-.2, 1.42, .45), '#4d8f8b']]));
+  bear.head = pivot(b, 0, 1.98, .04, softMesh([
+    [ball(.41, 0, 0, 0, 1.05, .95, .95), fur], [ball(.2, 0, -.09, .32, 1.1, .8, .9), light], [ball(.07, 0, -.02, .5, 1.3, .9, .8), dark],
+    [ball(.14, -.3, .32, -.02, 1, 1, .6), fur], [ball(.14, .3, .32, -.02, 1, 1, .6), fur], [ball(.08, -.3, .32, .06, 1, 1, .5), light], [ball(.08, .3, .32, .06, 1, 1, .5), light],
+    [ball(.04, -.155, .08, .37), dark], [ball(.04, .155, .08, .37), dark], [ball(.013, -.145, .1, .405), '#fff'], [ball(.013, .165, .1, .405), '#fff'],
+  ]));
+  const arm = () => softMesh([[new THREE.CapsuleGeometry(.155, .5, 5, 12).translate(0, -.32, 0), fur], [ball(.165, 0, -.64, .02), '#6a4636']]);
+  const leg = () => softMesh([[new THREE.CapsuleGeometry(.2, .2, 5, 12).translate(0, -.2, 0), fur], [ball(.2, 0, -.42, .08, 1, .62, 1.35), '#6a4636']]);
+  bear.armL = pivot(b, .54, 1.5, 0, arm()); bear.armR = pivot(b, -.54, 1.5, 0, arm()); bear.legL = pivot(b, .28, .54, 0, leg()); bear.legR = pivot(b, -.28, .54, 0, leg());
+}
+
+// 여우 : 네 발로 걷고, 앉으면 몸을 세움
+const fox = makeActor(FOX_HOME.x, FOX_HOME.z, .8, 2.4, .5);
+{
+  const fur = '#d9743a', light = '#fff1e2', dark = '#3b2a2a', b = fox.body;
+  fox.torso = pivot(b, 0, .42, -.24, softMesh([[new THREE.CapsuleGeometry(.155, .34, 6, 14).rotateX(Math.PI / 2).translate(0, .02, .22), fur], [ball(.13, 0, -.03, .42, 1, 1, .9), light]]));
+  fox.tail = pivot(b, 0, .46, -.36, softMesh([[ball(.12, 0, .1, -.24, .9, .9, 2.1), fur], [ball(.09, 0, .15, -.46, .9, .9, 1.2), light]]));
+  fox.head = pivot(b, 0, .68, .3, softMesh([
+    [ball(.17, 0, 0, 0, 1.1, .92, 1), fur], [new THREE.ConeGeometry(.095, .26, 12).rotateX(Math.PI / 2).translate(0, -.04, .22), light], [ball(.03, 0, -.03, .35), dark],
+    [new THREE.ConeGeometry(.075, .2, 10).translate(-.11, .2, -.02), fur], [new THREE.ConeGeometry(.075, .2, 10).translate(.11, .2, -.02), fur], [new THREE.ConeGeometry(.04, .09, 8).translate(-.11, .27, -.02), dark], [new THREE.ConeGeometry(.04, .09, 8).translate(.11, .27, -.02), dark],
+    [ball(.022, -.08, .03, .15), dark], [ball(.022, .08, .03, .15), dark],
+  ]));
+  const leg = () => softMesh([[new THREE.CylinderGeometry(.045, .035, .4, 8).translate(0, -.2, 0), fur], [ball(.045, 0, -.39, .01, 1, .7, 1.2), dark]]);
+  fox.legs = [[.09, .22], [-.09, .22], [.09, -.22], [-.09, -.22]].map(([x, z]) => pivot(b, x, .41, z, leg()));
+}
+const poseFox = (o) => {
+  const s = o.sit, sw = Math.sin(o.phase) * o.move * .7;
+  o.torso.rotation.x = -.95 * s; o.torso.position.y = .42 - .2 * s; o.head.position.set(0, .68 + .13 * s, .3 - .13 * s); o.head.rotation.y = Math.sin(clock * .7) * .3 * (1 - o.move);
+  o.legs.forEach((l, i) => { l.rotation.x = (i === 0 || i === 3 ? sw : -sw) * (1 - s) - (i > 1 ? 1.2 * s : 0); l.position.y = .41 - (i > 1 ? .3 * s : -.02 * s); l.position.z = i > 1 ? -.22 : .22 - .06 * s; });
+  o.tail.position.y = .46 - .3 * s; o.tail.rotation.y = Math.sin(clock * (o.wave > 0 ? 9 : 1.6)) * .4 + s * .9; o.tail.rotation.x = -.2 + s * .25;
+  o.body.position.y = Math.abs(Math.sin(o.phase)) * .05 * o.move + (o.wave > 0 ? Math.abs(Math.sin(clock * 8)) * .13 : 0) + .27 * s;
+};
+Object.assign(bear, { id: 'bear', awake: false, joined: false, face: 1.2 }); Object.assign(fox, { id: 'fox', awake: false, joined: false, face: -1.2 });
+bear.e = makeEvent('bear', V(bear.x, bear.y, bear.z), 1.2, 1.35, 0); fox.e = makeEvent('fox', V(fox.x, fox.y, fox.z), .5, .95, 0);
+
+/* ───────────── 5-3. 눈사람과 잃어버린 물건, 얼어붙은 연못 ───────────── */
+const snowman = { root: new THREE.Group(), have: new Set(), worn: new Set(), awake: false, cheer: 0, parts: {} };
+{
+  const g = snowman.root, y = heightAt(SNOWMAN.x, SNOWMAN.z), white = '#f7faff', coal = '#2c2833', scarf = '#3f8f7d'; g.position.set(SNOWMAN.x, y - .08, SNOWMAN.z); scene.add(g);
+  g.add(softMesh([[ball(.62, 0, .5, 0, 1, .92, 1), white], [ball(.45, 0, 1.24, 0), white], [ball(.045, 0, 1.36, .43), coal], [ball(.045, 0, 1.16, .44), coal],
+    [new THREE.CylinderGeometry(.022, .03, .75, 6).rotateZ(-1.05).translate(.66, 1.42, 0), '#6b4a3a'], [new THREE.CylinderGeometry(.022, .03, .75, 6).rotateZ(1.05).translate(-.66, 1.42, 0), '#6b4a3a']]));
+  snowman.head = pivot(g, 0, 1.83, 0, softMesh([[ball(.335, 0, 0, 0), white], [ball(.042, -.12, .07, .305), coal], [ball(.042, .12, .07, .305), coal], ...[-2, -1, 0, 1, 2].map((i) => [ball(.018, i * .06, -.13 + Math.abs(i) * .018, .3), coal])]));
+  const make = {
+    hat: () => softMesh([[new THREE.CylinderGeometry(.34, .34, .035, 20), '#33304a'], [new THREE.CylinderGeometry(.2, .215, .34, 20).translate(0, .18, 0), '#33304a'], [new THREE.CylinderGeometry(.218, .22, .07, 20).translate(0, .06, 0), '#c8403c']]),
+    scarf: () => softMesh([[new THREE.TorusGeometry(.29, .085, 8, 22).rotateX(Math.PI / 2), scarf], [new THREE.BoxGeometry(.16, .42, .07).rotateX(-.18).translate(.14, -.24, .32), scarf], [new THREE.BoxGeometry(.165, .06, .075).rotateX(-.18).translate(.14, -.39, .35), '#f6ecd8']]),
+    carrot: () => softMesh([[new THREE.ConeGeometry(.06, .4, 12).rotateX(Math.PI / 2).translate(0, 0, .18), '#f0883e']]),
+  };
+  const at = { hat: [snowman.head, 0, .27, -.02], scarf: [g, 0, 1.58, 0], carrot: [snowman.head, 0, -.01, .3] };
+  for (const id of Object.keys(make)) {
+    const [p, ...v] = at[id], worn = pivot(p, ...v, make[id]()); worn.visible = false;
+    const w = LOST[id], drop = new THREE.Group(); drop.add(make[id](), glow(ACC, 1.7, .55)); drop.position.set(w.x, heightAt(w.x, w.z) + .45, w.z); drop.rotation.z = .3; scene.add(drop);
+    const e = makeEvent('lost', V(w.x, heightAt(w.x, w.z), w.z), .45, .8, 0); e.item = id; snowman.parts[id] = { worn, drop, e };
+  }
+  makeEvent('snowman', V(SNOWMAN.x, y, SNOWMAN.z), 1.2, 1.1, 0);
+}
+const pond = { fish: [], fell: 0 };
+{
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+  g.fillStyle = '#9cc9ea'; g.fillRect(0, 0, 512, 512); g.strokeStyle = 'rgba(255,255,255,.75)';
+  for (let i = 0; i < 26; i++) { let x = rnd() * 512, y = rnd() * 512, a = rnd() * 6.3; g.lineWidth = .8 + rnd() * 2; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 7; j++) { a += (rnd() - .5) * 1.1; x += Math.cos(a) * 26; y += Math.sin(a) * 26; g.lineTo(x, y); } g.stroke(); }
+  pond.tex = new THREE.CanvasTexture(c); pond.tex.colorSpace = THREE.SRGBColorSpace;
+  const ice = new THREE.Mesh(new THREE.CircleGeometry(POND_R + 1.2, 48).rotateX(-Math.PI / 2), new THREE.MeshPhongMaterial({ map: pond.tex, specular: '#bcd6ff', shininess: 60, transparent: true, opacity: .55, depthWrite: false }));
+  ice.position.set(POND.x, ICE_Y - .01, POND.z); ice.renderOrder = 2; scene.add(ice);
+  const geo = merge([[ball(.1, 0, 0, 0, .7, .7, 2), '#bff7ff'], [new THREE.ConeGeometry(.1, .2, 8).rotateX(Math.PI / 2).scale(.35, 1, 1).translate(0, 0, -.27), '#7fe9ff']], true), mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+  for (let i = 0; i < 6; i++) { const f = new THREE.Group(); f.add(new THREE.Mesh(geo, mat), glow(i % 2 ? '#5fe0ff' : '#ffc987', 1.1, .75)); f.position.set(POND.x + Math.cos(i) * 3, ICE_Y - .22, POND.z + Math.sin(i) * 3); scene.add(f); pond.fish.push(f); }
+}
+
+// 마시멜로 꼬치 (나와 곰이 하나씩)
+const makeStick = () => {
+  const g = new THREE.Group(), puff = new THREE.Mesh(new THREE.CapsuleGeometry(.055, .05, 5, 12).rotateX(Math.PI / 2).translate(0, .28, 1.24), new THREE.MeshLambertMaterial({ color: '#fff' }));
+  g.add(new THREE.Mesh(merge([[new THREE.CylinderGeometry(.011, .016, 1.05, 6).rotateX(Math.PI / 2 - .2).translate(0, .16, .72), '#8a6243']]), solid), puff); g.visible = false; scene.add(g);
+  return { g, puff, t: 0 };
+};
+const myStick = makeStick(), bearStick = makeStick();
+const toast = [[0, '#fffaf0'], [4, '#fbe3b4'], [7, '#d99a4e'], [11, '#8a4f28'], [15, '#2c1d19']].map(([t, c]) => [t, col(c)]);
+const roast = (st, dt) => {
+  st.t += dt; const i = clamp(toast.findIndex(([t]) => t > st.t), 1, 4) || 4, [a, ca] = toast[st.t > 15 ? 4 : i - 1], [b, cb] = toast[st.t > 15 ? 4 : i];
+  st.puff.material.color.copy(ca).lerp(cb, b > a ? clamp((st.t - a) / (b - a), 0, 1) : 1);
+};
+
+// 오로라 열쇠 : 모닥불 위로 천천히 내려옴
+const keyMesh = new THREE.Group(); keyMesh.visible = false; scene.add(keyMesh);
+keyMesh.add(new THREE.Mesh(merge([
+  [new THREE.TorusGeometry(.17, .04, 8, 24).translate(0, .3, 0), '#9ff5dc'], [new THREE.OctahedronGeometry(.075).translate(0, .3, 0), '#d6b4ff'], [new THREE.CylinderGeometry(.032, .032, .5, 8).translate(0, -.11, 0), '#9ff5dc'],
+  [new THREE.BoxGeometry(.15, .055, .045).translate(.08, -.31, 0), '#9ff5dc'], [new THREE.BoxGeometry(.11, .055, .045).translate(.06, -.2, 0), '#9ff5dc'],
+], true), new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })), glow('#46e0b0', 2.2, .8));
 
 /* ───────────── 6. Web Audio 합성 사운드 ───────────── */
 const audio = {
@@ -572,6 +846,13 @@ const audio = {
   crackle(v) { if (this.ready) this.puff(2200 + Math.random() * 2400, .12 * v, .025, 0, 3); },
   bell() { if (this.ready) [659.3, 987.8, 1318.5].forEach((f, i) => { this.tone(f, .11, 2.4, i * .13); this.tone(f * 2.76, .018, .9, i * .13); }); },
   warm() { if (!this.ready) return; this.puff(420, .32, .9); for (let i = 0; i < 7; i++) this.puff(2600, .09, .03, .05 + Math.random() * .7, 3); [220, 277.2, 329.6, 440].forEach((f, i) => this.tone(f, .07, 2.6, i * .1, 'triangle')); },
+  bear() { if (this.ready) [[130.8, 0], [110, .16], [146.8, .42]].forEach(([f, d]) => { this.tone(f, .2, .5, d, 'triangle'); this.tone(f * 2, .05, .35, d); }); },
+  fox() { if (this.ready) [[880, 0], [1174.7, .1], [987.8, .22]].forEach(([f, d]) => this.tone(f, .06, .22, d, 'triangle')); },
+  fall() { if (!this.ready) return; this.puff(1500, .12, .3, 0, .6); this.puff(150, .7, .22, .22, .8); this.tone(82, .3, .25, .22); for (let i = 0; i < 6; i++) this.puff(3000, .07, .04, .26 + i * .05, 3); },
+  pick() { if (this.ready) [784, 1046.5].forEach((f, i) => this.tone(f, .08, .7, i * .09)); },
+  eat() { if (this.ready) for (let i = 0; i < 3; i++) this.puff(900 + i * 120, .2, .07, i * .19, 1.4); },
+  aurora() { if (this.ready) [146.8, 220, 293.7, 370, 440, 587.3, 740].forEach((f, i) => { this.tone(f, .055, 7, i * .42); this.tone(f * 1.004, .035, 7, i * .42, 'triangle'); }); },
+  key() { if (this.ready) [587.3, 740, 880, 1174.7, 1480].forEach((f, i) => this.tone(f, .08, 1.8, i * .11)); },
   portal() { if (this.ready) [293.7, 440, 587.3].forEach((f, i) => this.tone(f, .07, 3, i * .18)); },
   setMuted(m) { if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : .9, this.ctx.currentTime, m ? .05 : .5); },
 };
@@ -579,12 +860,12 @@ const audio = {
 /* ───────────── 7. UI ───────────── */
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICON = {
-  pause: svg('<path d="M9 6v12M15 6v12"/>'), play: svg('<path d="M8 5.5v13l10.5-6.5z"/>'),
   sound: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'),
   mute: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/>'),
+  key: svg('<circle cx="8" cy="8" r="4.5"/><path d="M11.3 11.3 20 20M17 17l2.5-2.5M14 14l2-2"/>'),
 };
 const paintButtons = () => {
-  $('#pause').innerHTML = state.paused ? ICON.play : ICON.pause; $('#pause').setAttribute('aria-label', state.paused ? '재개' : '일시정지');
+  $('#viewmode').textContent = state.view === 'avatar' ? '눈높이 보기' : '내 모습 보기';
   $('#mute').innerHTML = state.muted ? ICON.mute : ICON.sound; $('#mute').setAttribute('aria-label', state.muted ? '소리 켜기' : '소리 끄기');
 };
 paintButtons();
@@ -592,45 +873,75 @@ paintButtons();
 let capsuleTimer;
 const say = (text) => {
   const c = $('#capsule'); c.textContent = text; c.classList.add('on');
-  clearTimeout(capsuleTimer); capsuleTimer = setTimeout(() => c.classList.remove('on'), 4200);
+  clearTimeout(capsuleTimer); capsuleTimer = setTimeout(() => c.classList.remove('on'), 4600);
+};
+const found = (id) => {
+  if (state.found.has(id)) return;
+  state.found.add(id); $('#count').textContent = `발견 ${state.found.size}/${TOTAL}`; $('#bar i').style.transform = `scaleX(${state.found.size / TOTAL})`;
+  emit('event_found', { event_id: id, event_index: state.found.size, total: TOTAL });
 };
 
-const trigger = (e) => {                                  // 이벤트 발견 (다시 터치하면 연출만 반복)
-  e.pulse = 1; e.base = 1.5; audio[e.sound](); say(C.eventTexts[e.index]);
-  if (e === fire) for (let i = 0; i < 60; i++) spark(1.1);
-  navigator.vibrate?.(12);
-  if (state.found.has(e.id)) return;
-  state.found.add(e.id); $('#count').textContent = `발견 ${state.found.size}/${events.length}`;
-  emit('event_found', { event_id: e.id, event_index: e.index + 1, total: events.length });
+// 아이템 보관함 : 모든 문이 같은 저장 칸('door.items')을 함께 씀
+const bag = {
+  read() { try { const v = JSON.parse(localStorage.getItem('door.items')); return Array.isArray(v) ? v : []; } catch { return []; } },
+  has(id) { return this.memo || this.read().some((i) => i?.id === id); },
+  add(item) { this.memo = true; try { localStorage.setItem('door.items', JSON.stringify([...this.read(), { id: item.id, name: item.name, door: C.id, at: new Date().toISOString() }])); } catch { /* 저장이 막힌 브라우저 */ } },
 };
+const paintKey = () => { $('#keys').hidden = !bag.has(C.item.id); $('#keys').innerHTML = ICON.key; $('#keys').setAttribute('aria-label', `${C.item.name} 보유 중`); };
+paintKey();
+const giveItem = () => {
+  audio.key(); bag.add(C.item); paintKey(); emit('item_get', { item_id: C.item.id });
+  $('#gift i').innerHTML = ICON.key; $('#gift h2').textContent = `${C.item.name}를 얻었어요`; $('#gift p').textContent = C.item.text;
+  $('#gift').hidden = false; $('#capsule').classList.remove('on'); $('#gift button').focus({ preventScroll: true });
+};
+on($('#gift button'), 'click', () => { $('#gift').hidden = true; keyMesh.visible = false; });
 
 const openPortal = (reason) => {
   if (state.portal) return;
-  state.portal = true; if (reason === 'complete') state.done = true;
-  $('#ptitle').textContent = state.done ? '산책이 끝났어요' : '이제 나갈까요?';
-  $('#back').hidden = state.done; $('#portal').hidden = false; $('#hud').inert = true; $('#hud').classList.remove('on');
-  $('#portal .next').focus({ preventScroll: true }); audio.portal();
-  if (!state.exits.has(reason)) { state.exits.add(reason); emit('door_exit', { reason, walked_sec: Math.round(state.sec) }); }   // 사유별 1회만 집계
+  state.portal = true; me.goal = null;
+  $('#ptitle').textContent = reason === 'door' ? '어디로 나갈까요?' : '이제 나갈까요?';
+  $('#portal').hidden = false; $('#gift').hidden = true; $('#hud').inert = true; $('#hud').classList.remove('on');
+  $('#portal .card').focus({ preventScroll: true }); audio.portal();
+  if (!state.exits.has(reason)) { state.exits.add(reason); emit('door_exit', { reason, stayed_sec: Math.round(state.sec) }); }   // 사유별 1회만 집계
 };
 const closePortal = () => {
-  if (state.done || !state.portal) return;
+  if (!state.portal) return;
   state.portal = false; $('#portal').hidden = true; $('#hud').inert = false; $('#hud').classList.add('on'); $('#exit').focus({ preventScroll: true });
 };
 
+// 내 모습 고르기 : 처음 온 사람에게만 자동으로 나타남
+const paintDress = () => {
+  for (const [box, key] of [['#d-hair', 'hair'], ['#d-tint', 'hairColor'], ['#d-cloth', 'color']]) for (const b of document.querySelectorAll(box + ' button')) b.setAttribute('aria-pressed', String(b.dataset.v === String(looks[key])));
+};
+const addChoice = (box, key, value, label, color) => {
+  const b = document.createElement('button'); b.dataset.v = value;
+  if (color) { const i = document.createElement('i'); i.style.background = color; b.append(i); b.setAttribute('aria-label', label); } else b.textContent = label;
+  on(b, 'click', () => { looks[key] = value; dress(me); paintDress(); }); $(box).append(b);
+};
+for (const [id, [label]] of Object.entries(HAIRS)) addChoice('#d-hair', 'hair', id, label);
+HAIR_COLORS.forEach(([label, c], i) => addChoice('#d-tint', 'hairColor', i, label, c)); CLOTH_COLORS.forEach(([label, c], i) => addChoice('#d-cloth', 'color', i, label, c)); paintDress();
+const enter = () => { $('#hud').inert = false; $('#hud').classList.add('on'); state.sec = 0; };
+on($('#d-go'), 'click', () => {
+  $('#dress').hidden = true; state.dressing = false; me.face = wrap(me.face); look.tYaw = look.yaw = wrap(look.yaw); look.tYaw = 0; look.tPitch = REST.avatar; enter();
+  try { localStorage.setItem('door.me', JSON.stringify({ hair: looks.hair, hairColor: looks.hairColor, color: looks.color })); } catch { /* 저장이 막힌 브라우저 */ }
+  emit('avatar_set', { hair: looks.hair, hair_color: looks.hairColor, cloth_color: looks.color });
+});
+$('#redo').hidden = !looks.saved; on($('#redo'), 'click', () => { looks.saved = false; $('#go').click(); });
 on($('#go'), 'click', () => {
   if (state.started) return;
-  state.started = true; audio.unlock(); emit('door_open', { duration_sec: C.durationSec });
+  state.started = true; audio.unlock(); emit('door_open');
   $('#intro').classList.add('open'); $('#intro').inert = true; setTimeout(() => { $('#intro').hidden = true; }, 2300);
-  $('#hud').inert = false; $('#hud').classList.add('on');
-  setTimeout(() => { if (me.mode === 'rail' && !state.portal && !state.found.size) say('화면을 밀면 그쪽으로 걸어가요'); }, 3200);
+  if (looks.saved) enter();
+  else { state.dressing = true; look.yaw = look.tYaw = me.face; look.pitch = look.tPitch = -.04; $('#dress').hidden = false; }
 });
-on($('#pause'), 'click', () => { state.paused = !state.paused; paintButtons(); });
+on($('#viewmode'), 'click', () => { state.view = state.view === 'avatar' ? 'eye' : 'avatar'; look.tPitch = REST[state.view]; paintButtons(); });
 on($('#mute'), 'click', () => { state.muted = !state.muted; audio.setMuted(state.muted); paintButtons(); });
 on($('#exit'), 'click', () => openPortal('button'));
 on($('#back'), 'click', closePortal);
 on(window, 'keydown', (e) => {
   if (e.key === 'Escape') closePortal();
-  if (state.started && !state.portal && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) turn(e.key === 'ArrowLeft' ? .12 : -.12);   // PC용 방향키
+  const a = { ArrowUp: 0, ArrowLeft: Math.PI / 2, ArrowRight: -Math.PI / 2, ArrowDown: Math.PI }[e.key];   // PC용 방향키
+  if (a !== undefined && state.started && !state.dressing && !state.portal) walkTo(me.x - Math.sin(look.yaw + a) * 2.5, me.z - Math.cos(look.yaw + a) * 2.5);
 });
 
 let leaving = false;
@@ -646,43 +957,172 @@ for (const a of document.querySelectorAll('.card')) {
   });
 }
 
-/* ───────────── 8. 터치 : 드래그 = 걷는 방향, 짧은 탭 = 이벤트 ───────────── */
-const SENS = .0046, IDLE_RETURN = 6;                      // 회전 감도, 손을 뗀 뒤 길로 돌아가기까지(초)
-const look = { pitch: 0, tPitch: 0, idle: 0, lead: 0 };
-// rail: 길을 따라 자동 산책 / free: 보는 방향으로 자유 산책 / back: 스스로 길로 돌아가는 중
-const me = { mode: 'rail', x: 0, z: 0, y: 0, yaw: 0, tYaw: 0, ox: 0, oz: 0, oYaw: 0, stride: 0, steps: 0, backT: 0, speed: 1 };
-const turn = (a) => {
-  look.idle = 0;
-  if (me.mode === 'rail') { me.oYaw += a; if (Math.abs(me.oYaw) > .16) { me.mode = 'free'; me.tYaw = me.yaw + a; } }   // 살짝 밀면 둘러보기, 더 밀면 그쪽으로 걷기
-  else { me.mode = 'free'; me.tYaw += a; }
+/* ───────────── 8. 이동과 이벤트 ───────────── */
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+// 목적지 정하기 : 숲 가장자리 안쪽으로, 나무 줄기 위는 살짝 비켜서
+const spot = (x, z) => {
+  let dx = x - CENTER.x, dz = z - CENTER.z; const d = Math.hypot(dx, dz);
+  if (d > ROAM) { x = CENTER.x + dx / d * ROAM; z = CENTER.z + dz / d * ROAM; }
+  for (const t of trees) { dx = x - t.x; dz = z - t.z; const q = Math.hypot(dx, dz), R = .35 * t.s + .35; if (q < R) { x += (q > .01 ? dx / q : 1) * (R - q); z += (q > .01 ? dz / q : 0) * (R - q); } }
+  return { x, z };
 };
+const standUp = (o) => { if (o.seat >= 0) seats.delete(o.seat); o.seat = -1; o.sitting = false; };
+const walkTo = (x, z, then = null) => {
+  if (me.sitting || me.seat >= 0) { standUp(me); stopRoast(); }
+  me.goal = { ...spot(x, z), then }; look.idle = Math.max(look.idle, 1);
+};
+// 대상의 r 미터 앞까지 가서 then 실행 (이미 가까우면 바로)
+const approach = (p, r, then) => { const d = near(me, p); if (d <= r + .4) { if (me.seat < 0) { me.goal = null; me.turnTo = p; } return then(); } walkTo(p.x + (me.x - p.x) / d * r, p.z + (me.z - p.z) / d * r, () => { me.turnTo = p; then(); }); };
+
+// 얼음 위에서 가끔 넘어짐 : 첫 번째는 조금 걸으면 반드시, 그다음부터는 가끔
+Object.assign(me, { fall: 0, fallen: 0, vx: 0, vz: 0, iceDist: 0, nextFall: 3 });
+const slide = (dt, icy) => {
+  if (icy) {
+    if (!state.found.has('pond')) { found('pond'); say(C.texts.pond); }
+    if (me.fall <= 0) me.iceDist += me.speed * me.move * dt;
+    if (me.iceDist > me.nextFall && me.move > .8) { me.iceDist = 0; me.nextFall = 6 + Math.random() * 9; me.fall = 2.7; me.vx *= .8; me.vz *= .8; audio.fall(); say(C.texts.fall); navigator.vibrate?.([20, 40, 60]); }
+  }
+  me.fall = Math.max(0, me.fall - dt); const t = 2.7 - me.fall; me.fallen = me.fall > 0 ? smooth(0, .32, t) * (1 - smooth(1.75, 2.6, t)) : 0;
+};
+
+/* 이동 한 걸음 : 나무 앞에서는 옆으로 비켜 가지만 절대 막히지 않음.
+   비켜 가는 힘이 앞으로 가는 힘을 넘지 않아 목적지에는 반드시 도착하고, 캐릭터끼리는 서로 통과함 */
+const advance = (o, dt) => {
+  let g = o.goal, going = 0; const icy = o === me && onIce(o.x, o.z);
+  if (o === me) { slide(dt, icy); if (o.fall > 0) g = null; }
+  if (g) {
+    const dx = g.x - o.x, dz = g.z - o.z, d = Math.hypot(dx, dz), len = o.speed * dt;
+    if (d <= len + .02 || (icy && d < .5 && !g.then)) { if (!icy) { o.x = g.x; o.z = g.z; } o.goal = null; o.stride += d; g.then?.(); }
+    else {
+      const fx = dx / d, fz = dz / d; let side = 0; going = 1;
+      for (const t of trees) {
+        const rx = t.x - o.x, rz = t.z - o.z, f = rx * fx + rz * fz; if (f < -.3 || f > Math.min(3.2, d + .3)) continue;
+        const l = rx * fz - rz * fx, R = .75 * t.s + .35 * o.size; if (Math.abs(l) < R) side += (l > 0 ? -1 : 1) * (1.15 - Math.abs(l) / R) * (1.15 - Math.max(0, f) / 3.2) * 1.5;
+      }
+      o.bend += (clamp(side, -1, 1) - o.bend) * Math.min(1, dt * 7);
+      const mx = fx + fz * o.bend, mz = fz - fx * o.bend, m = Math.hypot(mx, mz);
+      o.x += mx / m * len; o.z += mz / m * len; o.stride += len; o.turnTo = null;
+      o.face += wrap(Math.atan2(mx, mz) - o.face) * Math.min(1, dt * 9);
+    }
+  }
+  if (o === me) {                                         // 얼음에서는 멈춘 뒤에도 미끄러짐
+    if (going) { o.vx = Math.sin(o.face) * o.speed; o.vz = Math.cos(o.face) * o.speed; }
+    else if (icy && Math.hypot(o.vx, o.vz) > .05) { o.x += o.vx * dt; o.z += o.vz * dt; const k = Math.exp(-dt * 1.1); o.vx *= k; o.vz *= k; } else o.vx = o.vz = 0;
+  }
+  if (!going && o.turnTo) o.face += wrap(Math.atan2(o.turnTo.x - o.x, o.turnTo.z - o.z) - o.face) * Math.min(1, dt * 5);
+  o.move += (going - o.move) * Math.min(1, dt * 8); o.sit += ((o.sitting ? 1 : 0) - o.sit) * Math.min(1, dt * 4.5); o.wave = Math.max(0, o.wave - dt);
+  o.phase += dt * going * o.speed / o.strideLen * Math.PI;
+  if (icy) o.stride = Math.min(o.stride, o.strideLen * .9);   // 얼음에는 발자국이 남지 않음
+  if (o.stride > o.strideLen) {
+    o.stride -= o.strideLen; o.step++; const left = o.step % 2;
+    putPrint(myPrints, printAt = (printAt + 1) % MY_PRINTS, o.x, o.z, o.face + Math.PI, (left ? .15 : -.15) * o.size, o === bear ? 1.7 : o.size);
+    if (o === me) audio.step(smooth(.6, 2.6, distToPath(o.x, o.z)), left);
+  }
+  o.y += (heightAt(o.x, o.z) - o.y) * Math.min(1, dt * 9);
+  o.root.position.set(o.x, o.y, o.z); o.root.rotation.y = o.face;
+};
+
+/* 모닥불 자리 : 지금은 나, 곰, 여우가 앉음. 실시간 방문자를 붙일 때도 이 seats에 자리만 채우면 같은 규칙으로 오로라가 뜸 */
+const seats = new Map();
+const goSit = (o, done) => {
+  if (o.sitting) return done?.();
+  if (o.seat < 0) {
+    let best = -1, bd = 1e9;
+    for (let i = 0; i < 6; i++) { if (seats.has(i)) continue; const [x, , z] = seatAt(i), d = Math.hypot(FIRE.x + x - o.x, FIRE.z + z - o.z); if (d < bd) { bd = d; best = i; } }
+    if (best < 0) return; o.seat = best; seats.set(best, { who: o, sat: false });
+  }
+  const [x, , z] = seatAt(o.seat), i = o.seat;
+  o.goal = { x: FIRE.x + x, z: FIRE.z + z, then: () => { o.sitting = true; o.turnTo = FIRE; seats.get(i).sat = true; done?.(); checkFire(o); } };
+};
+const sitters = () => [...seats.values()].filter((s) => s.sat).length;
+let auroraOn = false, auroraT = 0, keyT = -1;
+const checkFire = (o) => {
+  const n = sitters(); if (o === me) emit('fire_sit', { seated: n });
+  fire.pulse = Math.max(fire.pulse, .7); fire.base = 1 + n * .2; for (let i = 0; i < 24; i++) spark(.8);
+  if (!me.sitting) return;
+  if (n < C.fireSeats) return say(`${C.texts.fire} (${n}/${C.fireSeats})`);
+  if (auroraOn) return;
+  auroraOn = true; auroraT = 0; look.tPitch = SKYWARD[state.view]; look.idle = -6; setTimeout(() => say(C.texts.aurora), 1800);   // 고개를 들어 하늘을 봄
+  found('aurora'); audio.aurora(); if (!bag.has(C.item.id)) keyT = 0;
+};
+
+// 동물에게 말 걸기 → 모닥불로 함께 감
+const talk = (o) => {
+  o.turnTo = me; o.wave = 1.8; audio[o.id](); say(C.texts[o.id]); found(o.id);
+  if (!o.joined) { o.joined = true; setTimeout(() => goSit(o), 2100); }
+};
+
+// 눈사람 : 물건을 주워 가져다주면 하나씩 갖추고, 셋이 모이면 깨어남
+const NAMES = { hat: '모자를', scarf: '목도리를', carrot: '당근을' };
+const pick = (id) => {
+  const p = snowman.parts[id]; if (!p.drop.visible) return;
+  p.drop.visible = false; p.e.hit.position.y = -99; snowman.have.add(id); audio.pick(); const n = snowman.have.size + snowman.worn.size;
+  say(`${NAMES[id]} 찾았어요. 눈사람에게 가져다주세요 (${n}/3)`);
+};
+const visitSnowman = () => {
+  if (snowman.have.size) { for (const id of snowman.have) { snowman.worn.add(id); snowman.parts[id].worn.visible = true; } snowman.have.clear(); snowman.cheer = 1.2; audio.pick(); }
+  if (snowman.worn.size === 3) { if (!snowman.awake) audio.bell(); snowman.awake = true; snowman.cheer = 4; say(C.texts.snowman); found('snowman'); }
+  else say(snowman.worn.size ? `눈사람: 고마워! 이제 ${3 - snowman.worn.size}개 남았어` : C.texts.lost);
+};
+
+// 마시멜로 : 곰에게 말을 건 뒤 모닥불에 앉으면 구울 수 있음
+let roasting = false;
+const stopRoast = () => { roasting = false; myStick.g.visible = false; me.hold = 0; };
+on($('#act'), 'click', () => {
+  if (!roasting) { roasting = true; myStick.t = 0; myStick.g.visible = true; me.hold = 1; return; }
+  const how = myStick.t < 5 ? 'raw' : myStick.t < 12 ? 'golden' : 'burnt';
+  stopRoast(); audio.eat(); say(C.texts[how]); emit('marshmallow_eat', { doneness: how });
+});
+
+// 누른 대상별 행동
+const touch = {
+  lantern: (e) => approach(LANTERN, 2, () => { e.pulse = 1; e.base = 1.5; audio.bell(); say(C.texts.lantern); found('lantern'); }),
+  snowman: () => approach(SNOWMAN, 1.9, visitSnowman),
+  lost: (e) => approach(LOST[e.item], .6, () => pick(e.item)),
+  fire: () => { if (me.sitting) { fire.pulse = 1; audio.warm(); for (let i = 0; i < 50; i++) spark(1.1); } else { stopRoast(); goSit(me); } },
+  bear: () => bear.goal || approach(bear, 2.1, () => talk(bear)),
+  fox: () => fox.goal || approach(fox, 1.7, () => talk(fox)),
+  door: () => { const p = DOOR_POS.clone().addScaledVector(END_DIR, -1.1); if (near(me, p) < .5) openPortal('door'); else walkTo(p.x, p.z, () => openPortal('door')); },
+};
+
+/* ───────────── 8-2. 터치 : 짧은 탭 = 그곳으로 걷기, 드래그 = 둘러보기 ───────────── */
+const REST = { avatar: -.21, eye: .0 }, SKYWARD = { avatar: .34, eye: .42 };          // 시점별 기본 각도와 하늘을 볼 때 각도
+const look = { yaw: 0, tYaw: 0, pitch: REST.avatar, tPitch: REST.avatar, idle: 9, far: 1 };
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), view = $('#view');
-let drag = null;
+const marker = new THREE.Mesh(new THREE.RingGeometry(.3, .4, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ACC, transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false })); scene.add(marker);
+let drag = null, markT = 9;
+const tapAt = (cx, cy) => {
+  const r = view.getBoundingClientRect(); ndc.set((cx - r.left) / r.width * 2 - 1, 1 - (cy - r.top) / r.height * 2);
+  for (const h of hitboxes) {                             // 멀리 있어도 손가락 크기만큼은 눌리도록 히트박스 확대
+    h.scale.setScalar(Math.max(h.userData.event.hitR, h.position.distanceTo(camera.position) * .07)); h.updateMatrixWorld();
+  }
+  ray.setFromCamera(ndc, camera); ray.far = 45;
+  const hit = ray.intersectObjects(hitboxes, false)[0], floor = ray.intersectObject(ground, false)[0];
+  if (hit && !(floor && floor.distance < hit.distance - 2)) return touch[hit.object.userData.event.id](hit.object.userData.event);
+  let x, z;
+  if (floor && floor.distance < 34) ({ x, z } = floor.point);
+  else { const d = ray.ray.direction, k = 14 / Math.max(.01, Math.hypot(d.x, d.z)); x = me.x + d.x * k; z = me.z + d.z * k; }     // 하늘이나 먼 숲을 누르면 그 방향으로
+  walkTo(x, z); marker.position.set(me.goal.x, heightAt(me.goal.x, me.goal.z) + .08, me.goal.z); markT = 0;
+};
 on(view, 'pointerdown', (e) => {
-  if (!state.started || state.portal || drag) return;     // 두 번째 손가락은 무시
-  look.idle = 0; drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, t: performance.now() };
+  if (!state.started || state.dressing || state.portal || drag) return;     // 두 번째 손가락은 무시
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, t: performance.now() };
   try { view.setPointerCapture(e.pointerId); } catch { /* 이미 끝난 포인터 */ }
 });
 on(view, 'pointermove', (e) => {
   if (e.pointerId !== drag?.id) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 10) return;
-  drag.moved = true;
-  turn((e.clientX - drag.x) * SENS);
-  look.tPitch = clamp(look.tPitch + (e.clientY - drag.y) * .0026, -.45, .7);
+  drag.moved = true; look.idle = 0; look.tYaw += (e.clientX - drag.x) * .0055;
+  look.tPitch = clamp(look.tPitch + (e.clientY - drag.y) * .004, state.view === 'avatar' ? -1.1 : -.7, .8);
   drag.x = e.clientX; drag.y = e.clientY;
 });
 on(view, 'pointerup', (e) => {
   audio.unlock();                                         // 전화 등으로 끊긴 오디오도 다시 켬
   if (e.pointerId !== drag?.id) return;
-  const tap = !drag.moved && performance.now() - drag.t < 600; drag = null; look.idle = 0;
-  if (!tap || state.portal) return;
-  const r = view.getBoundingClientRect();
-  ndc.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
-  for (const h of hitboxes) {                             // 멀리 있어도 손가락 크기만큼은 눌리도록 히트박스 확대
-    h.scale.setScalar(Math.max(h.userData.event.hitR, h.position.distanceTo(camera.position) * .1)); h.updateMatrixWorld();
-  }
-  ray.setFromCamera(ndc, camera); ray.far = 24;
-  const hit = ray.intersectObjects(hitboxes, false)[0]; if (hit) trigger(hit.object.userData.event);
+  const tap = !drag.moved && performance.now() - drag.t < 600; drag = null;
+  if (tap && !state.portal) tapAt(e.clientX, e.clientY);
 });
 on(view, 'pointercancel', (e) => { if (e.pointerId === drag?.id) drag = null; });
 // 핀치 줌, 더블탭 줌, 길게 눌러 메뉴 방지
@@ -691,85 +1131,77 @@ on(document, 'touchmove', (e) => e.preventDefault(), { passive: false });
 on(document, 'wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 
 /* ───────────── 9. 매 프레임 ───────────── */
-// 출발과 도착만 부드럽게 가감속하고 가운데는 일정한 속도
-const ease = (t, r = .06) => { const v = 1 / (1 - r); return t < r ? v * t * t / (2 * r) : t > 1 - r ? 1 - v * (1 - t) ** 2 / (2 * r) : v * (t - r / 2); };
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const at = V(0, 0, 0), ahead = V(0, 0, 0);
-let clock = 0, endWait = 0;
-const unease = (u) => { let a = 0, b = 1; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (ease(m) < u) a = m; else b = m; } return a; };
-const nearestU = (x, z) => { let m = 1e9, k = 0; for (let i = 0; i <= 160; i++) { const d = (trail[i].x - x) ** 2 + (trail[i].z - z) ** 2; if (d < m) { m = d; k = i; } } return k / 160; };
-const pathAhead = (u, m) => { const k = u + m / PATH_LEN; return k <= 1 ? curve.getPointAt(k, ahead) : ahead.copy(END).addScaledVector(END_DIR, (k - 1) * PATH_LEN); };
-
-// 부딪히는 것들 : 나무(눈높이에서의 잎 폭), 가로등 기둥, 모닥불
-const blocks = trees.map((t) => ({ x: t.x, z: t.z, r: Math.max(.5 * t.s, 1.3 * t.s * clamp(1 - (1.6 - .8 * t.h) / (1.7 * t.h), 0, 1)) + .7 }));
-blocks.push({ x: LANTERN.x, z: LANTERN.z, r: .5 }, { x: FIRE.x, z: FIRE.z, r: 1.15 });
-const ROAM = 13;                                          // 길에서 벗어날 수 있는 거리(m)
-const wander = (dt, step) => {                            // free / back 이동
-  if (me.mode === 'free' && !drag && !state.paused && (look.idle += dt) > IDLE_RETURN) { me.mode = 'back'; me.backT = 0; }
-  let u = nearestU(me.x, me.z);
-  if (me.mode === 'back') {                               // 길 앞쪽을 향해 천천히 방향을 돌림
-    pathAhead(u, 3); me.backT += dt * state.pace;
-    const want = Math.atan2(me.x - ahead.x, me.z - ahead.z);
-    me.tYaw = me.yaw + clamp(wrap(want - me.yaw), -.16, .16);
-  }
-  me.yaw += (me.tYaw - me.yaw) * Math.min(1, dt * 7);
-  me.x -= Math.sin(me.yaw) * step; me.z -= Math.cos(me.yaw) * step;
-  if (me.backT < 14 || me.mode === 'free') for (const b of blocks) {   // 부딪히면 옆으로 미끄러짐 (너무 오래 막히면 그냥 통과)
-    const dx = me.x - b.x, dz = me.z - b.z, d = Math.hypot(dx, dz);
-    if (d < b.r && d > 1e-4) { me.x += dx / d * (b.r - d); me.z += dz / d * (b.r - d); }
-  }
-  const far = distToPath(me.x, me.z);
-  if (far > ROAM) { const p = trail[Math.round(nearestU(me.x, me.z) * 160)], k = ROAM / far; me.x = p.x + (me.x - p.x) * k; me.z = p.z + (me.z - p.z) * k; }
-  u = nearestU(me.x, me.z); state.walk = clamp(unease(u), .035, 1) * C.durationSec;   // 진행 바는 지금 있는 곳을 따라감
-  if (Math.hypot(me.x - DOOR_POS.x, me.z - DOOR_POS.z) < 1.5) { state.walk = C.durationSec; endWait = 9; return; }       // 문으로 직접 걸어 들어감
-  if (me.mode === 'back') {
-    u = ease(state.walk / C.durationSec); curve.getPointAt(u, at);
-    if (Math.hypot(me.x - at.x, me.z - at.z) < .7) { me.mode = 'rail'; me.ox = me.x - at.x; me.oz = me.z - at.z; me.oYaw = NaN; }   // 남은 차이는 rail에서 서서히 사라짐
-  }
-};
+let clock = 0, blend = 1, tips = 0;
+const dir = V(0, 0, 0), eye = V(0, 0, 0), GREEN = col('#7dffd0');
 
 function update(dt) {
-  clock += dt;
-  const active = state.started && !state.portal && !state.done, walking = active && !state.paused;
-  state.pace += ((walking ? 1 : 0) - state.pace) * Math.min(1, dt * 3.5);
-  if (active) state.sec += dt * state.pace;
-  const px = me.x, pz = me.z;
+  clock += dt; if (state.started && !state.portal && !state.dressing) state.sec += dt;
+  if (tips === 0 && state.sec > 3) { tips = 1; if (!me.goal) say(C.texts.move); }
+  if (tips === 1 && state.sec > 28) { tips = 2; if (!state.found.has('bear') && !state.found.has('fox')) say(C.texts.hint); }
 
-  if (me.mode === 'rail') {
-    if (active) state.walk = Math.min(C.durationSec, state.walk + dt * state.pace);
-    const u = ease(state.walk / C.durationSec), fade = Math.exp(-dt * .9);
-    curve.getPointAt(u, at); me.ox *= fade; me.oz *= fade; me.x = at.x + me.ox; me.z = at.z + me.oz;
-    pathAhead(u, 3.2); const yaw0 = Math.atan2(at.x - ahead.x, at.z - ahead.z);
-    let lead = 0;                                         // 아직 못 찾은 이벤트 쪽으로 살짝 고개를 돌림
-    for (const e of events) {
-      const dx = me.x - e.pos.x, dz = me.z - e.pos.z, d = Math.hypot(dx, dz), off = wrap(Math.atan2(dx, dz) - yaw0);
-      if ((!state.found.has(e.id) || e.pulse > 0) && Math.abs(off) < 1.2) lead += clamp(off, -.42, .42) * smooth(13, 6, d) * smooth(1.2, .7, Math.abs(off)) * .8;
-    }
-    look.lead += (lead - look.lead) * Math.min(1, dt * 1.4);
-    if (Number.isNaN(me.oYaw)) { look.lead = 0; me.oYaw = wrap(me.yaw - yaw0); }
-    if (!drag && !state.paused && (look.idle += dt) > 1.2) me.oYaw *= fade;
-    const want = yaw0 + look.lead + me.oYaw; me.yaw += wrap(want - me.yaw) * Math.min(1, dt * 9);
-  } else {
-    me.speed = PATH_LEN / C.durationSec * 1.25; if (active) wander(dt, me.speed * dt * state.pace);
+  // 캐릭터
+  if (!state.portal) advance(me, dt); advance(bear, dt); advance(fox, dt);
+  me.gaze = bear.gaze = auroraOn ? 3.5 : 0; poseBiped(me, .3, .34, .05); poseBiped(bear, .54, .48, .09); poseFox(fox);
+  for (const o of [bear, fox]) {
+    if (!o.joined && !o.awake && state.started && near(me, o) < 6.5) { o.awake = true; o.turnTo = me; o.wave = 1.6; audio[o.id](); }   // 다가가면 먼저 알아보고 인사
+    o.e.hit.position.set(o.x, o.y + (o === bear ? 1.2 : .5), o.z);
   }
-  $('#bar i').style.transform = `scaleX(${state.walk / C.durationSec})`;
 
-  // 걸음 : 0.62m마다 한 걸음, 소리와 발자국을 함께
-  const moved = clock > dt ? Math.min(.4, Math.hypot(me.x - px, me.z - pz)) : 0; me.stride += moved;
-  if (me.stride > .62) {
-    me.stride -= .62; me.steps++; const left = me.steps % 2;
-    audio.step(smooth(.6, 2.6, distToPath(me.x, me.z)), left); putPrint(myPrints, me.steps % MY_PRINTS, me.x, me.z, me.yaw, left ? -.15 : .15);
+  // 눈사람과 물건 : 지나가다 가까워져도 줍거나 건넬 수 있음
+  for (const [id, p] of Object.entries(snowman.parts)) if (p.drop.visible) { p.drop.rotation.y = clock * .8; p.drop.position.y += Math.sin(clock * 2 + p.drop.position.x) * .0015; if (state.started && near(me, LOST[id]) < 1.1) pick(id); }
+  if (snowman.have.size && near(me, SNOWMAN) < 2.4) visitSnowman();
+  snowman.cheer = Math.max(0, snowman.cheer - dt); const hop = snowman.cheer > 0 ? Math.abs(Math.sin(clock * 6)) * Math.min(1, snowman.cheer) : 0;
+  snowman.root.position.y = heightAt(SNOWMAN.x, SNOWMAN.z) - .08 + hop * .22; snowman.root.rotation.z = Math.sin(clock * 6) * hop * .08;
+  if (snowman.awake) snowman.root.rotation.y += wrap(Math.atan2(me.x - SNOWMAN.x, me.z - SNOWMAN.z) - snowman.root.rotation.y) * Math.min(1, dt * 2); else snowman.root.rotation.y = .9;
+  snowman.head.rotation.z = Math.sin(clock * 1.4) * (snowman.awake ? .12 : .02);
+
+  // 연못의 물고기 : 얼음 위에 서면 발밑으로 모여듦
+  const iced = onIce(me.x, me.z);
+  pond.fish.forEach((f, i) => {
+    const a = clock * (.35 + i * .05) * (i % 2 ? 1 : -1) + i * 1.05, R = iced ? .7 + i * .16 : 2 + i * .5, gx = (iced ? me.x + me.vx * .4 : POND.x) + Math.cos(a) * R, gz = (iced ? me.z + me.vz * .4 : POND.z) + Math.sin(a) * R, dx = gx - f.position.x, dz = gz - f.position.z, k = Math.min(1, dt * 1.7);
+    f.position.x += dx * k; f.position.z += dz * k; if (Math.hypot(dx, dz) > .03) f.rotation.y = Math.atan2(dx, dz) + Math.sin(clock * 8 + i) * .18;
+  });
+
+  // 마시멜로
+  const canRoast = me.sitting && state.found.has('bear'), act = $('#act');
+  if (act.hidden === canRoast) act.hidden = !canRoast;
+  if (canRoast) { const label = roasting ? (myStick.t < 5 ? '굽는 중, 지금 먹기' : myStick.t < 12 ? '노릇노릇, 지금 먹기' : '타고 있어요, 얼른 먹기') : '마시멜로 굽기'; if (act.textContent !== label) act.textContent = label; }
+  if (roasting) roast(myStick, dt);
+  if (bear.sitting) { bearStick.g.visible = true; bear.hold = 1; roast(bearStick, dt * .7); if (bearStick.t > 9) bearStick.t = -2; }   // 곰은 알아서 굽고 먹고 다시 구움
+  for (const [st, o, y] of [[myStick, me, .5], [bearStick, bear, .8]]) if (st.g.visible) { st.g.position.set(o.x - Math.cos(o.face) * .2, o.y + y, o.z + Math.sin(o.face) * .2); st.g.rotation.set(Math.sin(clock * 1.3 + y) * .03, o.face + .12, 0, 'YXZ'); }
+
+  // 카메라 : 두 시점이 같은 방향값을 쓰고, 아바타 뷰는 그만큼 뒤로 물러남
+  look.idle += drag ? 0 : dt;
+  if (look.idle > 1.2 && (me.goal || me.sitting) && !drag) {   // 걷는 방향으로 천천히 따라 돎 (뒤로 걸을 때는 돌지 않음)
+    const off = wrap(me.face + Math.PI + (me.sitting && state.view === 'avatar' ? .75 : 0) - look.tYaw); if (Math.abs(off) < 2.3 || state.view === 'eye' || me.sitting) look.tYaw += off * Math.min(1, dt * (state.view === 'eye' ? 1.8 : .75));
   }
-  const phase = me.steps + me.stride / .62, bob = calm ? 0 : state.pace;
-  const ground = heightAt(me.x, me.z); me.y += (ground - me.y) * Math.min(1, dt * 6);
-  camera.position.set(me.x, 1.55 + me.y + Math.abs(Math.sin(phase * Math.PI)) * .035 * bob, me.z);
-  if (!drag && !state.paused && look.idle > 2) look.tPitch *= Math.exp(-dt * .7);
-  look.pitch += (look.tPitch - look.pitch) * Math.min(1, dt * 7);
-  camera.rotation.set(.015 + look.pitch, me.yaw, calm ? 0 : Math.sin(phase * Math.PI) * .0025 * bob);
-  const t = state.walk / C.durationSec;
+  if (look.idle > 5 && me.goal) look.tPitch += (REST[state.view] - look.tPitch) * Math.min(1, dt * .8);
+  const q = Math.min(1, dt * 8); look.yaw += (look.tYaw - look.yaw) * q; look.pitch += (look.tPitch - look.pitch) * Math.min(1, dt * (auroraOn ? 2 : 6));
+  blend += ((state.view === 'avatar' ? 1 : 0) - blend) * Math.min(1, dt * 5);
+  dir.set(-Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), -Math.cos(look.yaw) * Math.cos(look.pitch));
+  const bob = calm ? 0 : Math.abs(Math.sin(me.phase)) * .035 * me.move * (1 - blend);
+  eye.set(me.x, me.y + 1.4 - .1 * me.sit - .85 * me.fallen * (1 - blend) + bob + blend * .1, me.z);
+  camera.position.copy(eye).addScaledVector(dir, (state.dressing ? -3.3 : -5) * blend);
+  if (state.dressing && camera.aspect < 1) camera.position.y -= .95;      // 선택 창에 아바타가 가리지 않도록 비켜 잡음
+  else if (state.dressing) camera.position.add(V(Math.cos(look.yaw), -.35, -Math.sin(look.yaw)));
+  camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + (state.dressing ? .2 : .55));
+  camera.rotation.set(look.pitch + me.fallen * .7 * (1 - blend), look.yaw, me.fallen * .16 * (1 - blend));
+  me.root.visible = blend > .22;
+  seeThrough.eyeB.value.copy(camera.position); seeThrough.eyeA.value.copy(camera.position).lerp(eye.setY(me.y + .9), blend > .22 ? .93 : 0);
 
-  // 하늘과 눈
+  // 누른 자리 표시
+  markT += dt; marker.material.opacity = Math.max(0, 1 - markT / 1.1) * .9; marker.scale.setScalar(.7 + markT * .7);
+
+  // 하늘, 눈, 오로라
   sky.position.copy(camera.position); snowMat.uniforms.t.value = clock; snowMat.uniforms.cam.value.copy(camera.position);
+  if (auroraOn) auroraT += dt;
+  const au = smooth(.5, 6, auroraT); skyMat.uniforms.k.value = au; skyMat.uniforms.t.value = clock;
+  hemi.color.copy(AMB).lerp(GREEN, au * .28);
+  if (keyT >= 0) {                                        // 오로라가 펼쳐진 뒤 열쇠가 내려옴
+    const was = keyT; keyT += dt; const k = smooth(5, 9.5, keyT);
+    keyMesh.visible = keyT > 5; keyMesh.position.set(FIRE.x, FIRE.y + 6.5 - k * 4.6 + Math.sin(clock * 2) * .06, FIRE.z); keyMesh.rotation.y = clock * 1.6;
+    if (was < 10 && keyT >= 10) { keyT = -1; look.tPitch = Math.min(look.tPitch, state.view === 'avatar' ? .05 : .12); giveItem(); }
+  } else if (keyMesh.visible) { keyMesh.rotation.y = clock * 1.6; }
 
   // 가로등과 모닥불
   const flick = Math.sin(clock * 9.1) * .05 + Math.sin(clock * 14.7) * .04 + Math.sin(clock * 3.3) * .04;
@@ -782,16 +1214,15 @@ function update(dt) {
   lantern.aura.material.opacity = .2 + flick * .3 + lp * .3; lantern.rune.material.opacity = .55 + Math.sin(clock * 1.1) * .08 + (lantern.base - 1) * .3 + lp * .6;
   updateMotes(dt, lp);
   lantern.halo.scale.setScalar(1 + (1 - lantern.pulse) ** .5 * 8); lantern.halo.material.opacity = lp * .55;
-  fire.light.intensity = fire.lightPower * (fire.base + flick * 2 + fp * 2.5);
-  fire.glow.scale.setScalar(2 + fire.base * .6 + flick * 2 + fp * 2.6);
+  fire.light.intensity = fire.lightPower * (fire.base + flick * 2 + fp * 1.6);
+  fire.glow.scale.setScalar(2 + fire.base * .6 + flick * 2 + fp * 2);
   fire.flames.forEach((m, i) => { const w = Math.sin(clock * (7 + i * 2.3) + i * 2); m.scale.set(1 + w * .1, 1 + Math.sin(clock * (10 + i * 3) + i) * .16 + (fire.base - 1) * .4 + fp * .8, 1 - w * .1); m.rotation.y = clock * (.6 + i * .4); m.rotation.z = w * .07; });
   updateEmbers(dt);
-  const fd = fire.pos.distanceTo(camera.position); if (state.started && !state.portal && fd < 10 && Math.random() < dt * 7) audio.crackle(1 - fd / 10);
+  const fd = near(me, FIRE); if (state.started && !state.portal && fd < 10 && Math.random() < dt * 7) audio.crackle(1 - fd / 10);
 
-  // 출구 문 : 가까워질수록 열리고 밝아짐
-  const near = smooth(.8, 1, t);
-  door.leaf.rotation.y = -(.35 + near * 1.15); door.glow.material.opacity = .28 + near * .4; door.glow.scale.setScalar(4 + near * 3); door.light.intensity = 4 + near * 6;
-  if (t >= 1 && (me.mode === 'rail' || endWait >= 9) && !state.done && !state.portal && (endWait += dt) > 1.2) openPortal('complete');
+  // 문 : 가까이 가면 열리고 밝아짐
+  const open = smooth(10, 2.5, near(me, DOOR_POS));
+  door.leaf.rotation.y = -(.35 + open * 1.15); door.glow.material.opacity = .28 + open * .4; door.glow.scale.setScalar(4 + open * 3); door.light.intensity = 4 + open * 6;
 }
 
 /* ───────────── 10. 루프, resize, visibilitychange, 정리 ───────────── */
@@ -826,7 +1257,7 @@ on(window, 'pagehide', (e) => {
   halt(); if (e.persisted) return;
   life.abort(); sizeWatch.disconnect(); clearTimeout(capsuleTimer); audio.ctx?.close().catch(() => {});
   scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); });
-  glowTex.dispose(); lantern.runeTex.dispose(); renderer.dispose();
+  glowTex.dispose(); lantern.runeTex.dispose(); pond.tex.dispose(); renderer.dispose();
 });
 
 $('#go').disabled = false; $('#go').textContent = '문 열기';
