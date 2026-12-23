@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>문 목록</title>
+<meta name="description" content="마을을 걷지 않고 문을 바로 고르는 목록입니다.">
+<meta name="theme-color" content="#0e0f12">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 30V14a10 10 0 0 1 20 0v16z' fill='%23ffc06a'/%3E%3Cpath d='M6 30V14A10 10 0 0 1 21 5.3V30z' fill='%2323262c'/%3E%3C/svg%3E">
+<script>
+/* ════════════════════════════════════════════════════════════
+   문 목록 바로 보기. 첫 화면인 마을은 index.html입니다.
+   새 문을 추가할 때는 이 파일이 아니라 doors.json에 한 줄만 추가하세요.
+
+   id         문 고유 이름 (방문 기록에 쓰이므로 나중에 바꾸지 않기)
+   number     문 번호. "001"은 화면에 NO. 001로 표시
+   title      누르거나 마우스를 올렸을 때만 보이는 짧은 제목
+   url        './파일이름.html' (비워 두면 아직 열리지 않는 '준비 중' 문)
+   theme      winter 겨울·밤 / garden 숲·정원 / indoor 실내·온실 / linked 연결된 문
+              두 곳에 넣으려면 ["winter", "linked"]
+   accent     문틈으로 새어 나오는 빛의 색
+   shape      arch 아치 / rect 사각 / double 양문 / sketch 손그림 문(비행기 창문)
+   alley      마을에서 문이 달릴 골목 (index.html 위쪽 설명 참고)
+   isFeatured true인 문이 상단 '오늘의 문'에 연결됨
+
+   아래 SAMPLE_DOORS는 doors.json을 읽지 못할 때만 쓰는 내장 목록입니다.
+   ════════════════════════════════════════════════════════════ */
+const SAMPLE_DOORS = [
+  { "id": "snow-forest-01",     "number": "001", "title": "눈 쌓인 숲속",       "url": "./snow-forest-01.html", "theme": "winter", "accent": "#ffc06a", "shape": "arch",   "isFeatured": true },
+  { "id": "trip-beach-01",      "number": "002", "title": "해외여행 1편 바닷가", "url": "./trip-beach-01.html", "theme": "linked", "accent": "#7fd0ff", "shape": "sketch", "isFeatured": false },
+  { "id": "witch-potion-01",    "number": "003", "title": "마녀의 물약 가게",   "url": "./witch-potion-01.html", "theme": "indoor", "accent": "#8fe08a", "shape": "arch",   "isFeatured": false },
+  { "id": "aurora-lake-01",     "number": "004", "title": "오로라 뜬 호수",     "url": "", "theme": "winter", "accent": "#7fe0d0", "shape": "rect",   "isFeatured": false },
+  { "id": "moss-path-01",       "number": "005", "title": "이끼 낀 돌길",       "url": "", "theme": "garden", "accent": "#b5cf7a", "shape": "rect",   "isFeatured": false },
+  { "id": "night-library-01",   "number": "006", "title": "불 켜진 밤의 서재",  "url": "", "theme": "indoor", "accent": "#e9a15b", "shape": "double", "isFeatured": false },
+  { "id": "first-train-01",     "number": "007", "title": "새벽 첫 기차",       "url": "", "theme": "winter", "accent": "#8fb4ff", "shape": "rect",   "isFeatured": false },
+  { "id": "mirror-hall-01",     "number": "008", "title": "거울이 이어진 복도", "url": "", "theme": "linked", "accent": "#c7a6f2", "shape": "arch",   "isFeatured": false },
+  { "id": "two-moons-01",       "number": "009", "title": "달이 두 개인 계단",  "url": "", "theme": "linked", "accent": "#f3e3b0", "shape": "double", "isFeatured": false },
+  { "id": "rain-greenhouse-01", "number": "010", "title": "비 오는 유리온실",   "url": "", "theme": "indoor", "accent": "#8fd6b4", "shape": "double", "isFeatured": false },
+  { "id": "rose-garden-01",     "number": "011", "title": "장미 정원",          "url": "", "theme": "garden", "accent": "#f08a9b", "shape": "arch",   "isFeatured": false }
+];
+
+const THEMES = [['all', '전체'], ['winter', '겨울·밤'], ['garden', '숲·정원'], ['indoor', '실내·온실'], ['linked', '연결된 문']];
+
+/* 계측 훅 : lobby_open / door_card_click / random_door_click
+   gtag(GA4)가 있으면 그대로 전송합니다. 다른 도구를 쓰려면 이 함수만 교체하세요. */
+window.__onDoorEvent = window.__onDoorEvent || ((name, payload) => {
+  if (typeof window.gtag === 'function') window.gtag('event', name, payload);
+});
+</script>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0e0f12; --leaf: #1a1c21; --line: #30333b; --ink: #e9e7e2; --soft: #9a9ca4; --gold: #ffcf7d;
+    --side: max(20px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  }
+  * { box-sizing: border-box; margin: 0; min-width: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--ink); word-break: keep-all; overflow-x: clip;
+    font: 14px/1.4 -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  }
+  [hidden] { display: none !important; }
+  a, button { font: inherit; color: inherit; text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+  :focus-visible { outline: 1px solid var(--ink); outline-offset: 4px; border-radius: 2px; }
+  .page { max-width: 600px; margin: 0 auto; padding: env(safe-area-inset-top, 0px) var(--side) calc(env(safe-area-inset-bottom, 0px) + 96px); }
+
+  /* ── 상단 바 ── */
+  header { display: flex; align-items: center; gap: 16px; height: 72px; white-space: nowrap; }
+  h1 { flex: 1; font-size: 15px; font-weight: 500; } h1 a { display: inline-flex; align-items: center; height: 44px; }
+  #today, #random { height: 44px; display: flex; align-items: center; }
+  #today { gap: 7px; color: var(--soft); font-size: 13px; }
+  #today::before { content: ''; width: 4px; height: 13px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  #random:disabled { color: var(--soft); cursor: default; }
+
+  /* ── 테마 필터 ── */
+  nav { display: flex; gap: 22px; margin: 20px calc(var(--side) * -1) 0; padding: 0 var(--side); overflow-x: auto; scrollbar-width: none; }
+  nav::-webkit-scrollbar { display: none; }
+  nav button { flex: none; height: 44px; color: var(--soft); transition: color .25s; }
+  nav button[aria-pressed=true] { color: var(--ink); box-shadow: inset 0 -10px 0 -9px var(--ink); }
+
+  /* ── 3열 문 갤러리 ── */
+  #grid { list-style: none; padding: 0; margin-top: 44px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px clamp(18px, 6vw, 44px); }
+  #grid li { content-visibility: auto; contain-intrinsic-size: auto 250px; }   /* 화면 밖의 문은 그리지 않음 */
+  .door { display: block; width: 100%; position: relative; text-align: center; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .art { display: block; position: relative; }
+  .art::before {                         /* 문 둘레로 번지는 빛 */
+    content: ''; position: absolute; inset: 0 -8% 6%; opacity: .2; transition: opacity .4s;
+    background: radial-gradient(closest-side, var(--accent), transparent);
+  }
+  .art::after {                          /* 바닥에 떨어진 빛 */
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 12.5%; opacity: .5; transition: opacity .4s;
+    background: linear-gradient(var(--accent), transparent); clip-path: polygon(74% 0, 85% 0, 100% 100%, 62% 100%);
+  }
+  .double .art::after { clip-path: polygon(46% 0, 54% 0, 70% 100%, 30% 100%); }
+  .art svg { display: block; position: relative; width: 100%; height: auto; }
+  .light { fill: color-mix(in srgb, var(--accent) 82%, #fff); }
+  .leaf { transform-origin: 14px 0; transform: scaleX(.9); transition: transform .4s cubic-bezier(.3, 0, .2, 1); }
+  .double .leaf { transform-origin: 8px 0; transform: scaleX(.94); }
+  .double .leaf.r { transform-origin: 92px 0; }
+  .leaf .body { fill: color-mix(in srgb, var(--accent) 6%, var(--leaf)); }
+  .leaf .trim { fill: none; stroke: color-mix(in srgb, var(--accent) 22%, var(--line)); stroke-width: 1; }
+  .leaf .pane { fill: color-mix(in srgb, var(--accent) 30%, var(--leaf)); }
+  .frame { fill: none; stroke: var(--line); stroke-width: 2; }
+  .sketch .frame, .pen { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .pen { stroke-width: 1.8; } .sketch .pane { fill: color-mix(in srgb, var(--accent) 70%, var(--leaf)); }
+  .no { display: block; margin-top: 8px; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .title { display: block; min-height: 2.8em; margin-top: 2px; font-size: 13px; opacity: 0; transition: opacity .35s; }
+  .title small { display: block; font-size: 13px; color: var(--soft); }
+  .seen .art i { position: absolute; z-index: 1; right: 0; top: 0; width: 5px; height: 5px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 8px 2px rgb(255 207 125 / .55); }
+
+  .soon .art::before { opacity: .07; } .soon .art::after { opacity: .16; }     /* 준비 중 : 거의 닫힌 문 */
+  .soon .light { opacity: .55; } .soon .leaf { transform: scaleX(.965); } .soon.double .leaf { transform: scaleX(.98); }
+
+  .door:active .title, .door:focus-visible .title, .door.show .title { opacity: 1; }
+  @media (hover: hover) {
+    .door:hover .title { opacity: 1; }
+    .door:hover .art::before { opacity: .34; }
+    .door:not(.soon):hover .leaf { transform: scaleX(.8); }
+    .door.double:not(.soon):hover .leaf { transform: scaleX(.86); }
+    #random:not(:disabled):hover, #today:hover, nav button:hover { color: #fff; }
+  }
+  .door.open .leaf, .door.double.open .leaf { transform: scaleX(.08); transition: transform .5s cubic-bezier(.5, 0, .3, 1); }
+  .door.open .art::before { opacity: .7; }
+
+  #none { margin-top: 24px; color: var(--soft); text-align: center; }
+
+  /* ── 문을 열 때 화면을 채우는 빛 ── */
+  #flood { position: fixed; inset: 0; z-index: 5; pointer-events: none; visibility: hidden; background: var(--accent); clip-path: circle(0 at var(--x) var(--y)); }
+  #flood.on { visibility: visible; pointer-events: auto; clip-path: circle(150vmax at var(--x) var(--y)); transition: clip-path .5s cubic-bezier(.75, 0, .6, 1); }
+  @media (prefers-reduced-motion: reduce) {
+    .leaf, .door.open .leaf { transition: none; }
+    #flood { clip-path: none; opacity: 0; } #flood.on { clip-path: none; opacity: 1; transition: opacity .5s; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1><a href="./index.html">마을로 가기</a></h1>
+    <a id="today" hidden>오늘의 문</a>
+    <button id="random" type="button" disabled>아무 문이나 열기</button>
+  </header>
+  <nav aria-label="테마"></nav>
+  <main>
+    <ul id="grid"></ul>
+    <p id="none" role="status" hidden>아직 이 테마의 문은 없어요.</p>
+  </main>
+</div>
+<div id="flood"></div>
+
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const OPEN_MS = 500;                                      // 문이 열리는 시간
+const emit = (name, payload) => { try { window.__onDoorEvent?.(name, payload); } catch (e) { console.warn('[door event]', e); } };
+const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+
+/* ───────────── 저장 : 열어 본 문(이 브라우저에만), 보던 위치 ───────────── */
+const read = (store, key) => { try { return JSON.parse(window[store].getItem(key)); } catch { return null; } };
+const write = (store, key, value) => { try { window[store].setItem(key, JSON.stringify(value)); } catch { /* 저장이 막혀 있어도 동작 */ } };
+const SEEN = 'door-lobby-opened', PLACE = 'door-lobby-place';
+const seenIds = () => { const v = read('localStorage', SEEN); return new Set(Array.isArray(v) ? v : []); };
+
+/* ───────────── 문 그림 (100 x 172) : shape가 윤곽, theme가 문짝 무늬를 정함 ───────────── */
+const OUTLINE = {
+  arch:   'M14 150V48a36 36 0 0 1 72 0V150z',
+  rect:   'M14 150V14H86V150z',
+  double: 'M8 150V34Q50 -2 92 34V150z',
+  sketch: 'M15 150Q12.500 116 14.500 84T13.500 15.500Q34 12.500 52 14.500T86.500 13Q88 48 85.500 82T87 149.500Q50 152 15 150z',
+};
+const LEAVES = { double: ['M8 150V34Q29 16 50 16V150z', 'M92 150V34Q71 16 50 16V150z'] };
+const PATTERN = {                                         // [한쪽 문, 양문의 왼쪽 문]
+  winter: ['<circle class="pane" cx="50" cy="52" r="13"/><circle class="trim" cx="50" cy="52" r="17"/>',
+           '<circle class="pane" cx="30" cy="58" r="8"/><circle class="trim" cx="30" cy="58" r="11.5"/>'],
+  garden: ['<path class="trim" d="M32 150V36M50 150V28M68 150V36"/>', '<path class="trim" d="M22 150V32M36 150V26"/>'],
+  indoor: ['<path class="pane" d="M26 46h22v24H26zM52 46h22v24H52zM26 74h22v24H26zM52 74h22v24H52z"/>',
+           '<path class="pane" d="M15 44h13v24H15zM31 44h13v24H31zM15 72h13v24H15zM31 72h13v24H31zM15 100h13v24H15zM31 100h13v24H31z"/>'],
+  linked: ['<path class="trim" d="M25 150V52a25 25 0 0 1 50 0V150M35 150V56a15 15 0 0 1 30 0V150M44 150V62a6 6 0 0 1 12 0V150"/>',
+           '<path class="trim" d="M16 150V52a14 14 0 0 1 28 0V150M24 150V56a6 6 0 0 1 12 0V150"/>'],
+};
+const SKETCH = `<path class="pane" d="M37 38Q50 33 62 38 67 52 63 68 50 74 38 69 32 53 37 38z"/><path class="pen" d="M35 40Q38 33 50 34 63 34 65 42 67 56 63 67 57 73 46 72 35 71 35 62 32 50 36 37M40 55Q45 51 49 55T59 54M24 24Q48 21 76 23M77 25Q75 80 77 139M75 141Q48 138 25 140M23 138Q26 82 24 22M74 93Q80 90 80 95T73 97 74 91"/>`;   // 손그림 문 : 비행기 창문 하나
+const themesOf = (d) => [].concat(d.theme || []);
+function drawing(d) {
+  const shape = OUTLINE[d.shape] ? d.shape : 'arch', two = shape === 'double';
+  const pattern = shape === 'sketch' ? SKETCH : (PATTERN[themesOf(d)[0]] || ['', ''])[+two];
+  const leaf = (path, inner, cls = '') => `<g class="leaf${cls}"><path class="body" d="${path}"/>${inner}</g>`;
+  const leaves = two
+    ? leaf(LEAVES.double[0], pattern) + leaf(LEAVES.double[1], `<g transform="matrix(-1 0 0 1 100 0)">${pattern}</g>`, ' r')
+    : leaf(OUTLINE[shape], pattern + (shape === 'sketch' ? '' : '<circle class="pane" cx="79" cy="94" r="2"/>'));
+  return `<svg viewBox="0 0 100 172" aria-hidden="true"><path class="light" d="${OUTLINE[shape]}"/>${leaves}<path class="frame" d="${OUTLINE[shape]}"/></svg>`;
+}
+
+/* ───────────── 카드 : 문과 번호만, 제목은 누르거나 올렸을 때 ───────────── */
+const label = (d) => `NO. ${d.number}`;
+function card(d) {
+  const el = make(d.url ? 'a' : 'button', `door ${d.shape}${d.url ? '' : ' soon'}`);
+  if (d.url) el.href = d.url; else el.type = 'button';
+  el.door = d; el.draggable = false;
+  el.style.setProperty('--accent', d.accent);
+  const art = make('span', 'art'), title = make('span', 'title', d.title);
+  art.innerHTML = drawing(d); art.append(make('i'));
+  if (!d.url) title.append(make('small', '', '준비 중'));
+  el.append(art, make('span', 'no', label(d)), title);
+  return el;
+}
+let doors = [], cards = [], theme = 'all';
+function paintSeen() {
+  const seen = seenIds();
+  for (const el of cards) {
+    const d = el.door, was = seen.has(d.id);
+    el.classList.toggle('seen', was);
+    el.setAttribute('aria-label', `${label(d)} ${d.title}${d.url ? '' : ', 준비 중'}${was ? ', 열어 본 문' : ''}`);
+  }
+}
+function paintTheme(next) {
+  theme = THEMES.some(([k]) => k === next) ? next : 'all';
+  for (const b of $('nav').children) b.setAttribute('aria-pressed', b.dataset.theme === theme);
+  let shown = 0;
+  for (const el of cards) { const ok = theme === 'all' || themesOf(el.door).includes(theme); el.parentNode.hidden = !ok; shown += ok; }
+  $('#none').hidden = shown > 0;
+}
+
+/* ───────────── 문 열기 : 0.5초 동안 문이 열리며 빛이 화면을 채움 ───────────── */
+let leaving = 0;
+function open(d, origin) {
+  if (leaving) return;
+  write('localStorage', SEEN, [...seenIds().add(d.id)]);
+  write('sessionStorage', PLACE, { theme, y: scrollY });
+  write('sessionStorage', 'door.village', { id: d.id });    // 문에서 나오면 마을의 그 문 앞에 서 있게 됨
+  const el = cards.find((c) => c.door === d), box = el.getBoundingClientRect();
+  const visible = box.width && box.bottom > 0 && box.top < innerHeight;
+  const r = visible ? el.querySelector('.art').getBoundingClientRect() : origin.getBoundingClientRect();
+  el.classList.add('open', 'show');
+  const flood = $('#flood');
+  flood.style.setProperty('--accent', d.accent);
+  flood.style.setProperty('--x', `${r.left + r.width / 2}px`);
+  flood.style.setProperty('--y', `${r.top + r.height / 2}px`);
+  flood.getBoundingClientRect();                          // 시작 위치를 먼저 적용
+  flood.classList.add('on');
+  leaving = setTimeout(() => { location.href = d.url; }, OPEN_MS);
+}
+const info = (d) => ({ door_id: d.id, door_number: d.number, door_title: d.title });
+const plainClick = (e) => !(e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);   // 새 탭으로 열기는 브라우저에 맡김
+
+$('#grid').addEventListener('click', (e) => {
+  const el = e.target.closest('.door');
+  if (!el || !plainClick(e)) return;
+  e.preventDefault();
+  if (leaving) return;
+  const d = el.door;
+  emit('door_card_click', { ...info(d), from: 'card', available: !!d.url });
+  if (d.url) return open(d, el);
+  el.classList.add('show'); clearTimeout(el.timer);       // 준비 중인 문은 제목만 잠시 보여 줌
+  el.timer = setTimeout(() => el.classList.remove('show'), 1800);
+});
+$('#today').addEventListener('click', (e) => {
+  if (!plainClick(e)) return;
+  e.preventDefault();
+  if (leaving) return;
+  const d = e.currentTarget.door;
+  emit('door_card_click', { ...info(d), from: 'featured', available: true });
+  open(d, e.currentTarget);
+});
+$('#random').addEventListener('click', (e) => {           // 안 열어 본 문이 남아 있으면 그중에서
+  if (leaving) return;
+  const seen = seenIds(), ready = doors.filter((d) => d.url), fresh = ready.filter((d) => !seen.has(d.id));
+  const pool = fresh.length ? fresh : ready, d = pool[Math.floor(Math.random() * pool.length)];
+  emit('random_door_click', info(d));
+  open(d, e.currentTarget);
+});
+
+/* 뒤로 가기로 돌아왔을 때 닫힌 상태로 되돌림 */
+addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  clearTimeout(leaving); leaving = 0;
+  $('#flood').classList.remove('on');
+  for (const el of cards) el.classList.remove('open', 'show');
+  paintSeen();
+});
+
+/* ───────────── 시작 ───────────── */
+async function loadDoors() {
+  try {
+    const res = await fetch('./doors.json', { cache: 'no-cache' });
+    const list = res.ok && await res.json();
+    if (Array.isArray(list) && list.length) return [list, 'json'];
+  } catch (e) { console.info('doors.json을 읽지 못해 내장 목록을 씁니다.', e.message); }
+  return [SAMPLE_DOORS, 'sample'];
+}
+$('nav').append(...THEMES.map(([key, name]) => {
+  const b = make('button', '', name); b.type = 'button'; b.dataset.theme = key;
+  b.addEventListener('click', () => { paintTheme(key); b.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+  return b;
+}));
+paintTheme('all'); $('#none').hidden = true;
+
+(async () => {
+  let source; [doors, source] = await loadDoors();
+  cards = doors.map(card);
+  $('#grid').append(...cards.map((el) => { const li = make('li'); li.append(el); return li; }));
+  paintSeen();
+  const place = read('sessionStorage', PLACE);            // 문에서 돌아오면 보던 자리로
+  paintTheme(place?.theme);
+  if (place) { scrollTo(0, place.y); try { sessionStorage.removeItem(PLACE); } catch { /* 무시 */ } }
+
+  const ready = doors.filter((d) => d.url), today = ready.find((d) => d.isFeatured);
+  $('#random').disabled = !ready.length;
+  if (today) {
+    const a = $('#today');
+    a.door = today; a.href = today.url; a.hidden = false;
+    a.style.setProperty('--accent', today.accent);
+    a.setAttribute('aria-label', `오늘의 문, ${label(today)} ${today.title}`);
+  }
+  emit('lobby_open', { door_count: doors.length, ready_count: ready.length, seen_count: seenIds().size, source });
+})();
+}
+</script>
+</body>
+</html>
