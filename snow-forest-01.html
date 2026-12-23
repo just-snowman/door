@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script>
+/* ════════════════════════════════════════════════════════════
+   DOOR_CONFIG : 새 문을 만들 때는 이 블록만 바꾸면 됩니다.
+   ════════════════════════════════════════════════════════════ */
+const DOOR_CONFIG = {
+  id: 'snow-forest-01',
+  title: '눈 쌓인 숲속',
+  durationSec: 50,                    // 산책 시간(초)
+  colors: {
+    sky:     '#0a1430',               // 밤하늘 위쪽
+    fog:     '#34486f',               // 지평선과 안개
+    ambient: '#9db4e6',               // 달빛과 전체 조명
+    accent:  '#ffc06a',               // 랜턴, 모닥불, 문틈의 빛, UI 강조
+  },
+  eventTexts: [
+    '누군가 당신을 위해 켜 둔 불빛이에요',   // 이벤트 1: 랜턴
+    '잠시 손을 녹이고 가도 괜찮아요',        // 이벤트 2: 모닥불
+  ],
+  nextDoorUrl: '',                    // 예: './door-02.html' (비워 두면 카드에 '준비 중'으로 표시)
+  lobbyUrl:    './index.html',
+};
+
+/* GA4 연동 훅 : door_open / event_found / door_exit / portal_click
+   gtag가 있으면 그대로 전송합니다. 다른 도구를 쓰려면 이 함수만 교체하세요. */
+window.__onDoorEvent = window.__onDoorEvent || ((name, payload) => {
+  if (typeof window.gtag === 'function') window.gtag('event', name, payload);
+});
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>문</title>
+<style>
+  :root {
+    --sky: #0a1430; --fog: #34486f; --accent: #ffc06a;   /* DOOR_CONFIG 값으로 덮어씀 */
+    --ink: #eef3ff;
+    --glass: color-mix(in srgb, var(--sky) 62%, transparent);
+    --serif: 'Nanum Myeongjo', 'Noto Serif KR', 'Noto Serif CJK KR', AppleMyungjo, Batang, serif;
+    --sans: -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--sky);
+    color: var(--ink); font-family: var(--sans); word-break: keep-all;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  #app { position: fixed; inset: 0; height: 100vh; height: 100dvh; overflow: hidden; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  [hidden] { display: none !important; }
+  button, a { font: inherit; color: inherit; touch-action: manipulation; }
+  button { background: none; border: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  /* ── HUD ── */
+  #hud { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .8s; }
+  #hud.on { opacity: 1; }
+  #hud button { pointer-events: auto; }
+  #bar { position: absolute; top: env(safe-area-inset-top, 0px); left: 0; right: 0; height: 2px; background: rgb(255 255 255 / .14); }
+  #bar i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: 0 50%; }
+  #count {
+    position: absolute; top: calc(env(safe-area-inset-top, 0px) + 16px); left: 0; right: 0; text-align: center;
+    font-size: 14px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgb(0 0 0 / .5);
+  }
+  .left, .right { position: absolute; bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); display: flex; gap: 8px; }
+  .left { left: 16px; } .right { right: 16px; }
+  .ctl { height: 46px; min-width: 46px; border-radius: 23px; background: var(--glass); display: grid; place-items: center; font-size: 14px; }
+  .ctl.text { padding: 0 18px; }
+  .ctl:active { background: var(--fog); }
+  .ctl svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* 이벤트 캡슐 문구 */
+  #capsule {
+    position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+    width: max-content; max-width: calc(100% - 40px); padding: 13px 22px; border-radius: 26px; text-align: center;
+    background: color-mix(in srgb, var(--sky) 80%, transparent); font-size: 16px; line-height: 1.45;
+    opacity: 0; transform: translate(-50%, 10px); transition: opacity .5s, transform .5s;
+  }
+  #capsule.on { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ── 시작 화면 : 양쪽으로 열리는 문 ── */
+  #intro { position: absolute; inset: 0; width: 100%; perspective: 1100px; display: block; }
+  .leaf {
+    position: absolute; top: 0; bottom: 0; width: 50.2%;
+    background: linear-gradient(color-mix(in srgb, var(--fog) 38%, var(--sky)), var(--sky));
+    transition: transform 2s cubic-bezier(.6, 0, .25, 1), opacity .5s 1.5s;
+  }
+  .leaf::before, .leaf::after {      /* 문짝의 안쪽 패널 */
+    content: ''; position: absolute; left: 13%; right: 13%; border-radius: 3px;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fog) 55%, transparent), inset 0 10px 26px rgb(0 0 0 / .28);
+  }
+  .leaf::before { top: 7%; height: 50%; } .leaf::after { bottom: 7%; height: 31%; }
+  .leaf.l { left: 0; transform-origin: 0 50%; } .leaf.r { right: 0; transform-origin: 100% 50%; }
+  #seam {                            /* 문틈으로 새는 빛 */
+    position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px;
+    background: var(--accent); box-shadow: 0 0 26px 5px color-mix(in srgb, var(--accent) 50%, transparent); transition: opacity .6s;
+  }
+  #sign {
+    position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); transition: opacity .5s;
+    display: flex; flex-direction: column; align-items: center; gap: 22px;
+  }
+  #sign h1 { font: 700 clamp(30px, 9vw, 42px)/1.3 var(--serif); padding: 12px 24px; background: var(--sky); }
+  #go { padding: 14px 30px; border-radius: 28px; background: var(--accent); color: #1d1407; font-size: 16px; font-weight: 600; }
+  #intro.open .l { transform: rotateY(-100deg); } #intro.open .r { transform: rotateY(100deg); }
+  #intro.open .leaf, #intro.open #seam, #intro.open #sign { opacity: 0; }
+  #intro.open { pointer-events: none; }
+
+  /* ── 출구 포털 ── */
+  #portal {
+    position: absolute; inset: 0; padding: 24px 20px calc(env(safe-area-inset-bottom, 0px) + 24px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+    background: color-mix(in srgb, var(--sky) 84%, transparent); animation: fade .7s both;
+  }
+  #portal h2 { font: 700 25px/1.4 var(--serif); text-align: center; }
+  .cards { display: flex; gap: 14px; width: 100%; max-width: 380px; }
+  .card {
+    position: relative; flex: 1; height: min(46dvh, 270px); min-height: 180px; padding: 0 10px 22px; border-radius: 90px 90px 8px 8px;
+    display: flex; align-items: flex-end; justify-content: center; text-align: center;
+    text-decoration: none; font-size: 16px; font-weight: 600; line-height: 1.4; white-space: pre-line;
+    background: linear-gradient(var(--fog), color-mix(in srgb, var(--fog) 45%, var(--sky))); transition: transform .25s;
+  }
+  .card::after { content: ''; position: absolute; right: 16px; top: 54%; width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .75; }
+  .card.next { color: #1d1407; background: linear-gradient(color-mix(in srgb, var(--accent) 55%, #fff), var(--accent)); box-shadow: 0 0 60px color-mix(in srgb, var(--accent) 32%, transparent); }
+  .card:active { transform: scale(.97); }
+  .card[aria-disabled=true] { filter: brightness(.68) saturate(.7); box-shadow: none; }
+  #back { min-height: 44px; padding: 0 18px; font-size: 15px; text-decoration: underline; text-underline-offset: 5px; }
+
+  #veil { position: absolute; inset: 0; background: var(--sky); opacity: 0; pointer-events: none; transition: opacity .5s; }
+  #veil.on { opacity: 1; }
+  #fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 32px; text-align: center; line-height: 1.6; background: var(--sky); }
+  @keyframes fade { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .leaf { transition: opacity .6s; } #intro.open .leaf { transform: none; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="view" role="img"></canvas>
+
+  <div id="hud" inert>
+    <div id="bar"><i></i></div>
+    <div id="count">발견 0/2</div>
+    <div id="capsule" role="status"></div>
+    <div class="left">
+      <button class="ctl text" id="exit">문 나가기</button>
+      <button class="ctl" id="mute" aria-label="소리 끄기"></button>
+    </div>
+    <div class="right"><button class="ctl" id="pause" aria-label="일시정지"></button></div>
+  </div>
+
+  <div id="intro">
+    <div class="leaf l"></div><div class="leaf r"></div><div id="seam"></div>
+    <div id="sign"><h1></h1><button id="go" disabled>여는 중</button></div>
+  </div>
+
+  <div id="portal" role="dialog" aria-modal="true" aria-labelledby="ptitle" hidden>
+    <h2 id="ptitle"></h2>
+    <div class="cards">
+      <a class="card lobby" data-target="lobby">로비로 돌아가기</a>
+      <a class="card next" data-target="next">다음 문 열기</a>
+    </div>
+    <button id="back">계속 산책하기</button>
+  </div>
+
+  <div id="veil"></div>
+  <div id="fail" hidden></div>
+</div>
+
+<script type="module">
+/* ───────────── 0. 공통 준비 ───────────── */
+const C = DOOR_CONFIG;
+const $ = (s) => document.querySelector(s);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const life = new AbortController();                       // 페이지를 떠날 때 리스너 일괄 해제
+const on = (el, type, fn, opt = {}) => el.addEventListener(type, fn, { signal: life.signal, ...opt });
+
+document.title = C.title;
+$('#sign h1').textContent = C.title;
+$('#view').setAttribute('aria-label', `${C.title} 3D 산책 공간`);
+for (const k of ['sky', 'fog', 'accent']) document.documentElement.style.setProperty('--' + k, C.colors[k]);
+
+const state = { started: false, paused: false, portal: false, done: false, muted: false, walk: 0, pace: 0, found: new Set(), exits: new Set() };
+const emit = (name, extra = {}) => {
+  try {
+    window.__onDoorEvent?.(name, { door_id: C.id, door_title: C.title, progress: +clamp(state.walk / C.durationSec, 0, 1).toFixed(2), found: state.found.size, ...extra });
+  } catch (e) { console.warn('[door event]', e); }        // 분석 코드 오류가 체험을 막지 않도록
+};
+const fail = (msg) => { $('#fail').textContent = msg; $('#fail').hidden = false; };
+
+/* Three.js ESM CDN (첫 주소가 막히면 두 번째로) */
+const CDN = [
+  'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js',
+  'https://unpkg.com/three@0.170.0/build/three.module.min.js',
+];
+let THREE;
+for (const url of CDN) { try { THREE = await import(url); break; } catch { /* 다음 주소 시도 */ } }
+
+let renderer;
+try {
+  if (THREE) renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true, powerPreference: 'low-power' });
+} catch { /* 아래에서 안내 */ }
+if (!THREE) fail('공간을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.');
+else if (!renderer) fail('이 브라우저에서는 3D 화면을 열 수 없어요. 다른 브라우저로 열어 주세요.');
+else start();
+
+function start() {
+/* ───────────── 1. 장면, 하늘, 조명 ───────────── */
+const col = (hex) => new THREE.Color(hex);
+const SKY = col(C.colors.sky), FOG = col(C.colors.fog), AMB = col(C.colors.ambient), ACC = col(C.colors.accent);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);   // 항상 같은 숲이 나오는 난수
+
+let ratio = Math.min(devicePixelRatio || 1, 2);
+renderer.setPixelRatio(ratio);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(FOG, 0.027);
+const camera = new THREE.PerspectiveCamera(66, 1, 0.1, 220);
+camera.rotation.order = 'YXZ';
+
+scene.add(new THREE.HemisphereLight(AMB, FOG, 1.5));
+const moonLight = new THREE.DirectionalLight(AMB, 1.7);
+moonLight.position.set(-14, 22, -18);
+scene.add(moonLight);
+
+// 부드러운 원형 빛 텍스처 (달, 랜턴, 불, 불씨가 공유)
+const glowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, 'rgba(255,255,255,.55)');
+  r.addColorStop(.5, 'rgba(255,255,255,.13)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+})();
+const glow = (color, size, opacity = 1) => {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  s.scale.setScalar(size); return s;
+};
+
+// 카메라를 따라다니는 하늘 (그라데이션 + 별 + 달)
+const sky = new THREE.Group(); scene.add(sky);
+sky.add(new THREE.Mesh(new THREE.SphereGeometry(150, 24, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, uniforms: { a: { value: SKY }, b: { value: FOG } },
+  vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `uniform vec3 a, b; varying float h;
+    void main(){ gl_FragColor = vec4(mix(b, a, smoothstep(.02, .55, h)), 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    }`,
+})));
+{
+  const p = [];
+  for (let i = 0; i < 260; i++) {
+    const a = rnd() * Math.PI * 2, h = 0.2 + rnd() * 0.75, r = Math.sqrt(1 - h * h);
+    p.push(Math.cos(a) * r * 140, h * 140, Math.sin(a) * r * 140);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  sky.add(new THREE.Points(g, new THREE.PointsMaterial({ color: '#dfe8ff', size: 1.7, sizeAttenuation: false, transparent: true, opacity: .75, fog: false, depthWrite: false })));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(4.2, 40), new THREE.MeshBasicMaterial({ color: '#fff8e8', fog: false }));
+  disc.position.set(-17, 52, -118); disc.lookAt(0, 0, 0);
+  const halo = glow(AMB, 58, .6); halo.position.copy(disc.position).multiplyScalar(1.12);   // 달 뒤쪽에 배치
+  sky.add(halo, disc);
+}
+
+/* ───────────── 2. 산책 경로와 눈밭 ───────────── */
+const curve = new THREE.CatmullRomCurve3([
+  V(0, 0, 4), V(1.2, 0, -4), V(-1.6, 0, -13), V(1.8, 0, -22), V(-1.2, 0, -31), V(.6, 0, -39), V(0, 0, -45),
+]);
+const PATH_LEN = curve.getLength();
+const END = curve.getPointAt(1), END_DIR = curve.getTangentAt(1);
+const DOOR_POS = END.clone().addScaledVector(END_DIR, 4.2);
+const trail = curve.getSpacedPoints(160);
+for (let i = 1; i <= 12; i++) trail.push(END.clone().addScaledVector(END_DIR, i * .5));
+const distToPath = (x, z) => { let m = 1e9; for (const p of trail) m = Math.min(m, (p.x - x) ** 2 + (p.z - z) ** 2); return Math.sqrt(m); };
+const heightAt = (x, z, d = distToPath(x, z)) => {        // 길은 낮고 평평, 바깥은 눈 둔덕
+  const bumps = Math.sin(x * .55 + z * .21) * Math.cos(z * .43 - x * .17) * .28 + Math.sin(x * 1.7 + z * 1.3) * .05;
+  return smooth(.55, 2.6, d) * (.34 + bumps) + smooth(8, 30, d) * 1.6;
+};
+// 경로 u 지점의 오른쪽(+)/왼쪽(-) 옆자리
+const beside = (u, off) => {
+  const p = curve.getPointAt(u), t = curve.getTangentAt(u);
+  const x = p.x - t.z * off, z = p.z + t.x * off;
+  return V(x, heightAt(x, z), z);
+};
+const LANTERN = beside(.37, 1.75), FIRE = beside(.69, -2.5);
+
+/* 나무 배치 : 경로, 이벤트, 출구 문과 겹치지 않게 */
+const hero = beside(.71, -4.9);
+// 다가가는 동안 이벤트가 나무에 가리지 않도록 비워 둘 시야선
+const sightlines = [[.12, LANTERN], [.2, LANTERN], [.28, LANTERN], [.46, FIRE], [.53, FIRE], [.6, FIRE]].map(([u, e]) => [curve.getPointAt(u), e]);
+const trees = [{ x: hero.x, z: hero.z, s: 1.75, r: 1 }];
+for (let tries = 0; trees.length < 210 && tries < 6000; tries++) {
+  const s = .75 + rnd() * .95;
+  let x = (rnd() - .5) * 50, z = 12 - rnd() * 88;
+  if (tries % 3 === 0) {                                  // 일부는 길 가까이에 심어 오솔길 느낌을 냄
+    const p = trail[Math.floor(rnd() * trail.length)], side = rnd() < .5 ? -1 : 1;
+    x = p.x + side * (2.3 + rnd() * 2.5); z = p.z;
+  }
+  if (distToPath(x, z) < .95 + s * 1.25) continue;
+  if (Math.hypot(x - FIRE.x, z - FIRE.z) < 3 + s || Math.hypot(x - LANTERN.x, z - LANTERN.z) < 1.4 + s) continue;
+  if (Math.hypot(x - DOOR_POS.x, z - DOOR_POS.z) < 2 + s) continue;
+  if (sightlines.some(([a, b]) => { const l = V(b.x - a.x, 0, b.z - a.z), k = clamp(((x - a.x) * l.x + (z - a.z) * l.z) / l.lengthSq(), 0, 1); return Math.hypot(a.x + l.x * k - x, a.z + l.z * k - z) < .4 + s * 1.35; })) continue;
+  if (trees.some((t) => Math.hypot(t.x - x, t.z - z) < (t.s + s) * .95)) continue;
+  trees.push({ x, z, s, r: rnd() * 6.28 });
+}
+
+// 눈밭 : 정점 색으로 길과 나무 밑 그늘을 표현 (그림자맵 없이 가볍게)
+{
+  const g = new THREE.PlaneGeometry(100, 130, 100, 150).rotateX(-Math.PI / 2).translate(0, 0, -42);
+  const p = g.attributes.position, c = new Float32Array(p.count * 3);
+  const snow = col('#f3f7ff'), shade = AMB.clone().lerp(FOG, .45), k = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), d = distToPath(x, z);
+    p.setY(i, heightAt(x, z, d));
+    let dark = (1 - smooth(.5, 1.3, d)) * .55;
+    for (const t of trees) { const q = Math.hypot(t.x - x, t.z - z) / (t.s * 1.7); if (q < 1) dark = Math.max(dark, (1 - q) * .85); }
+    k.copy(snow).lerp(shade, dark).toArray(c, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals();
+  scene.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
+}
+
+/* ───────────── 3. 나무, 발자국 (InstancedMesh) ───────────── */
+// 여러 도형을 색을 입혀 하나로 합치는 작은 도우미
+const merge = (parts) => {
+  const pos = [], nor = [], clr = [];
+  for (const [geo, color] of parts) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone(); g.computeVertexNormals(); const c = col(color);
+    pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array);
+    for (let i = 0; i < g.attributes.position.count; i++) clr.push(c.r, c.g, c.b);
+    geo.dispose(); g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(clr, 3));
+  return out;
+};
+const cone = (r, h, y, n = 9) => new THREE.ConeGeometry(r, h, n).translate(0, y, 0);
+const cyl = (r1, r2, h, y, n = 7) => new THREE.CylinderGeometry(r1, r2, h, n).translate(0, y, 0);
+const solid = new THREE.MeshLambertMaterial({ vertexColors: true });
+const tmp = new THREE.Object3D();
+{
+  const leaf = '#2f5560', snow = '#f1f6ff';
+  const geo = merge([                                     // 원기둥 줄기 + 원뿔 3단 + 눈 덮개
+    [cyl(.13, .2, 1.1, .45), '#4a3a36'],
+    [cone(1.3, 1.7, 1.65), leaf],  [cone(1.0, 1.32, 1.87), snow],
+    [cone(1.02, 1.5, 2.6), leaf],  [cone(.78, 1.16, 2.8), snow],
+    [cone(.72, 1.3, 3.5), leaf],   [cone(.56, 1.03, 3.67), snow],
+  ]);
+  const m = new THREE.InstancedMesh(geo, solid, trees.length), tint = new THREE.Color();
+  trees.forEach((t, i) => {
+    tmp.position.set(t.x, heightAt(t.x, t.z) - .06, t.z); tmp.rotation.set((rnd() - .5) * .06, t.r, (rnd() - .5) * .06);
+    tmp.scale.set(t.s, t.s * (.95 + rnd() * .35), t.s); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix);
+    m.setColorAt(i, tint.setScalar(.82 + rnd() * .18));
+  });
+  m.frustumCulled = false; scene.add(m);
+}
+{ // 문을 향해 먼저 걸어간 누군가의 발자국
+  const n = Math.floor(PATH_LEN / .62), g = new THREE.CircleGeometry(.12, 12).rotateX(-Math.PI / 2).scale(.72, 1, 1.45);
+  const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: AMB.clone().lerp(SKY, .8), transparent: true, opacity: .5, depthWrite: false }), n);
+  for (let i = 0; i < n; i++) {
+    const u = (i + .5) / n, p = curve.getPointAt(u), t = curve.getTangentAt(u), s = i % 2 ? .17 : -.17;
+    tmp.position.set(p.x - t.z * s, .025, p.z + t.x * s); tmp.rotation.set(0, Math.atan2(-t.x, -t.z), 0);
+    tmp.scale.setScalar(1); tmp.updateMatrix(); m.setMatrixAt(i, tmp.matrix);
+  }
+  m.frustumCulled = false; scene.add(m);
+}
+
+/* ───────────── 4. 내리는 눈 (Points 560개, 움직임은 GPU에서) ───────────── */
+const SNOW_MAX = 560;                                     // 600개 이하 유지
+const snowMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, px: { value: 1 }, cam: { value: V(0, 0, 0) } },
+  vertexShader: `uniform float t, px; uniform vec3 cam; attribute float s; varying float a;
+    void main(){
+      vec3 box = vec3(20., 12., 20.), p = position * box;
+      p.y -= t * (.45 + s * .5);
+      p.x += sin(t * .5 + s * 40.) * .5 + t * .12;  p.z += cos(t * .4 + s * 60.) * .4;
+      p = mod(p - cam + box * .5, box) - box * .5 + cam;      // 카메라 주변 상자 안에서 순환
+      vec4 v = viewMatrix * vec4(p, 1.); float d = -v.z;
+      a = smoothstep(.5, 1.8, d) * (1. - smoothstep(7., 10., d)) * (.55 + s * .4);
+      gl_PointSize = px * clamp((.022 + s * .03) / max(d, .1), .0015, .02);
+      gl_Position = projectionMatrix * v;
+    }`,
+  fragmentShader: 'varying float a; void main(){ float r = length(gl_PointCoord - .5); gl_FragColor = vec4(.95, .97, 1., a * smoothstep(.5, .15, r)); }',
+});
+{
+  const p = new Float32Array(SNOW_MAX * 3).map(rnd), s = new Float32Array(SNOW_MAX).map(rnd), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('s', new THREE.BufferAttribute(s, 1));
+  const m = new THREE.Points(g, snowMat); m.frustumCulled = false; m.renderOrder = 5; scene.add(m);
+}
+
+/* ───────────── 5. 이벤트 오브젝트 2개 ───────────── */
+const hitboxes = [];
+// 공통 이벤트 틀 : base(은은한 밝기), pulse(터치 순간 1 → 0)
+const makeEvent = (index, id, pos, hitY, hitR, lightPower, sound) => {
+  const e = { index, id, pos: pos.clone().setY(pos.y + hitY), hitR, lightPower, sound, pulse: 0, base: 1 };
+  e.light = new THREE.PointLight(ACC, lightPower, 14, 1.8); e.light.position.copy(e.pos);
+  e.hit = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6)); e.hit.visible = false;   // 보이지 않지만 레이캐스트에는 잡힘
+  e.hit.position.copy(e.pos); e.hit.userData.event = e;
+  scene.add(e.light, e.hit); hitboxes.push(e.hit); return e;
+};
+
+// 이벤트 1 : 길가의 랜턴
+const lantern = makeEvent(0, 'lantern', LANTERN, 1.38, .8, 6, 'bell');
+{
+  const g = new THREE.Group(); g.position.copy(LANTERN); g.lookAt(curve.getPointAt(.33).setY(LANTERN.y)); scene.add(g);
+  const wood = '#5a4238', iron = '#2b2a33';
+  g.add(new THREE.Mesh(merge([
+    [cyl(.055, .075, 2.1, 1.0), wood],
+    [new THREE.BoxGeometry(.62, .06, .06).translate(.22, 1.92, 0), wood],
+    [new THREE.BoxGeometry(.7, .05, .11).translate(.22, 1.97, 0), '#f1f6ff'],
+    [new THREE.CylinderGeometry(.01, .01, .16, 5).translate(.42, 1.82, 0), iron],
+    [new THREE.ConeGeometry(.21, .15, 6).translate(.42, 1.69, 0), iron],
+    [new THREE.ConeGeometry(.16, .09, 6).translate(.42, 1.75, 0), '#f1f6ff'],
+    [new THREE.CylinderGeometry(.17, .17, .04, 6).translate(.42, 1.23, 0), iron],
+    ...[0, 1, 2, 3, 4, 5].map((i) => [new THREE.CylinderGeometry(.011, .011, .4, 4).translate(.42 + Math.cos(i * 1.047) * .15, 1.43, Math.sin(i * 1.047) * .15), iron]),
+  ]), solid));
+  lantern.core = new THREE.Mesh(new THREE.CylinderGeometry(.115, .115, .34, 8), new THREE.MeshBasicMaterial({ color: ACC.clone().multiplyScalar(.95), fog: false }));
+  lantern.core.position.set(.42, 1.42, 0);
+  lantern.glow = glow(ACC, 2, .8); lantern.glow.position.copy(lantern.core.position);
+  lantern.halo = glow(ACC, .1, 0); lantern.halo.position.copy(lantern.core.position);       // 터치 때 번지는 빛
+  g.add(lantern.core, lantern.glow, lantern.halo); g.updateMatrixWorld();
+  lantern.core.getWorldPosition(lantern.pos); lantern.hit.position.copy(lantern.pos); lantern.light.position.copy(lantern.pos);
+}
+
+// 이벤트 2 : 눈 덮인 나무 아래 모닥불
+const fire = makeEvent(1, 'campfire', FIRE, .45, 1.05, 8, 'warm');
+const EMBERS = 90, ember = { i: 0, pos: new Float32Array(EMBERS * 3).fill(-99), clr: new Float32Array(EMBERS * 3), vel: new Float32Array(EMBERS * 3), age: new Float32Array(EMBERS).fill(1), acc: 0 };
+const flameColor = ACC.clone().offsetHSL(-.045, .1, -.08);
+fire.light.color.copy(flameColor); fire.light.position.y += .35;
+{
+  const g = new THREE.Group(); g.position.copy(FIRE); scene.add(g);
+  const parts = [];
+  for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; parts.push([new THREE.IcosahedronGeometry(.13 + rnd() * .04, 0).translate(Math.cos(a) * .52, .05, Math.sin(a) * .52), i % 3 ? '#6f7890' : '#dfe8fa']); }
+  for (let i = 0; i < 4; i++) parts.push([new THREE.CylinderGeometry(.055, .065, .85, 6).rotateZ(1.15).translate(0, .15, 0).rotateY(i * .8), '#5b3b2c']);
+  g.add(new THREE.Mesh(merge(parts), solid));
+  fire.flames = [[.23, .8, flameColor, .6], [.16, .58, ACC, .5], [.085, .36, ACC, .8]].map(([r, h, color, opacity]) => {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7).translate(0, h / 2, 0), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    m.position.y = .14; g.add(m); return m;
+  });
+  fire.glow = glow(flameColor, 2.6, .7); fire.glow.position.y = .5; g.add(fire.glow);
+  const eg = new THREE.BufferGeometry();
+  eg.setAttribute('position', new THREE.BufferAttribute(ember.pos, 3)); eg.setAttribute('color', new THREE.BufferAttribute(ember.clr, 3));
+  ember.mesh = new THREE.Points(eg, new THREE.PointsMaterial({ map: glowTex, vertexColors: true, size: .13, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  ember.mesh.frustumCulled = false; scene.add(ember.mesh);
+}
+const spark = (power) => {
+  const i = ember.i = (ember.i + 1) % EMBERS, a = Math.random() * 6.283, r = Math.random();
+  ember.pos.set([FIRE.x + Math.cos(a) * r * .18, FIRE.y + .35, FIRE.z + Math.sin(a) * r * .18], i * 3);
+  ember.vel.set([Math.cos(a) * r * power, .7 + Math.random() * 1.5 * power, Math.sin(a) * r * power], i * 3);
+  ember.age[i] = 0;
+};
+const updateEmbers = (dt) => {
+  ember.acc += dt * 5; while (ember.acc > 1) { ember.acc--; spark(.3); }
+  for (let i = 0; i < EMBERS; i++) {
+    if (ember.age[i] >= 1) continue;
+    const j = i * 3; ember.age[i] = Math.min(1, ember.age[i] + dt / 2.2);
+    ember.vel[j] *= 1 - dt * .9; ember.vel[j + 2] *= 1 - dt * .9; ember.vel[j + 1] *= 1 - dt * .5;
+    for (let k = 0; k < 3; k++) ember.pos[j + k] += ember.vel[j + k] * dt;
+    ember.pos[j] += Math.sin(ember.age[i] * 14 + i) * dt * .16;
+    const b = (1 - ember.age[i]) ** 1.4; ember.clr.set([ACC.r * b * 1.6, ACC.g * b * 1.3, ACC.b * b], j);   // 식으면서 사라짐
+  }
+  ember.mesh.geometry.attributes.position.needsUpdate = ember.mesh.geometry.attributes.color.needsUpdate = true;
+};
+const events = [lantern, fire];
+
+/* 산책 끝에서 기다리는 문 */
+const door = {};
+{
+  const g = new THREE.Group(); g.position.copy(DOOR_POS); g.lookAt(END.clone().setY(DOOR_POS.y)); scene.add(g);
+  const wood = '#6a4c3e';
+  g.add(new THREE.Mesh(merge([
+    [new THREE.BoxGeometry(.16, 2.5, .22).translate(-.68, 1.25, 0), wood], [new THREE.BoxGeometry(.16, 2.5, .22).translate(.68, 1.25, 0), wood],
+    [new THREE.BoxGeometry(1.7, .16, .26).translate(0, 2.52, 0), wood], [new THREE.BoxGeometry(1.76, .1, .32).translate(0, 2.64, 0), '#f1f6ff'],
+  ]), solid));
+  door.pane = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.45), new THREE.MeshBasicMaterial({ color: ACC.clone().multiplyScalar(.8), fog: false }));
+  door.pane.position.set(0, 1.22, -.04);
+  door.leaf = new THREE.Group(); door.leaf.position.set(-.6, 0, .05);
+  door.leaf.add(new THREE.Mesh(merge([
+    [new THREE.BoxGeometry(1.2, 2.42, .07).translate(.6, 1.22, 0), '#7d5b49'],
+    [new THREE.BoxGeometry(.84, .95, .02).translate(.6, 1.72, .04), '#6a4c3e'], [new THREE.BoxGeometry(.84, .8, .02).translate(.6, .62, .04), '#6a4c3e'],
+    [new THREE.IcosahedronGeometry(.055, 1).translate(1.08, 1.12, .08), C.colors.accent],
+  ]), solid));
+  door.glow = glow(ACC, 5, .4); door.glow.position.set(0, 1.3, .3);
+  door.light = new THREE.PointLight(ACC, 6, 12, 1.8); door.light.position.set(.3, 1.3, 1);
+  g.add(door.pane, door.leaf, door.glow, door.light);
+}
+
+/* ───────────── 6. Web Audio 합성 사운드 ───────────── */
+const audio = {
+  ctx: null,
+  unlock() {                                              // 첫 터치(click)에서 호출
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+      try { this.ctx = new AC(); } catch { return; }
+      const x = this.ctx, len = x.sampleRate * 4;
+      this.master = x.createGain(); this.master.gain.value = 0; this.master.connect(x.destination);
+      this.noise = x.createBuffer(1, len, x.sampleRate);
+      const d = this.noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.wind(380, .5, .16, .07, 'lowpass'); this.wind(820, 2.5, .035, .11, 'bandpass');
+      this.setMuted(state.muted);
+    }
+    if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => {});
+  },
+  wind(freq, q, gain, rate, type) {                       // 느린 LFO로 세기와 음색이 흔들리는 바람
+    const x = this.ctx, s = x.createBufferSource(), f = x.createBiquadFilter(), g = x.createGain(), o = x.createOscillator(), a = x.createGain(), b = x.createGain();
+    s.buffer = this.noise; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = gain;
+    o.frequency.value = rate; a.gain.value = gain * .55; b.gain.value = freq * .35;
+    s.connect(f).connect(g).connect(this.master); o.connect(a).connect(g.gain); o.connect(b).connect(f.frequency); s.start(); o.start();
+  },
+  puff(freq, vol, dur, delay = 0, q = .8) {               // 짧은 노이즈 (발소리, 장작 소리)
+    const x = this.ctx, t = x.currentTime + delay, s = x.createBufferSource(), f = x.createBiquadFilter(), g = x.createGain();
+    s.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * .2); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    s.connect(f).connect(g).connect(this.master); s.start(t, Math.random() * 3); s.stop(t + dur + .02);
+  },
+  tone(freq, vol, dur, delay = 0, type = 'sine') {
+    const x = this.ctx, t = x.currentTime + delay, o = x.createOscillator(), g = x.createGain();
+    o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(g).connect(this.master); o.start(t); o.stop(t + dur + .05);
+  },
+  get ready() { return this.ctx?.state === 'running'; },
+  step() {                                                // 뽀드득 : 눌림 + 잔 알갱이
+    if (!this.ready) return;
+    this.puff(520 + Math.random() * 120, .13, .16);
+    for (let i = 0; i < 4; i++) this.puff(1700 + Math.random() * 1500, .035 + Math.random() * .03, .045, .02 + i * .032 + Math.random() * .015, 2);
+  },
+  crackle(v) { if (this.ready) this.puff(2200 + Math.random() * 2400, .12 * v, .025, 0, 3); },
+  bell() { if (this.ready) [659.3, 987.8, 1318.5].forEach((f, i) => { this.tone(f, .11, 2.4, i * .13); this.tone(f * 2.76, .018, .9, i * .13); }); },
+  warm() { if (!this.ready) return; this.puff(420, .32, .9); for (let i = 0; i < 7; i++) this.puff(2600, .09, .03, .05 + Math.random() * .7, 3); [220, 277.2, 329.6, 440].forEach((f, i) => this.tone(f, .07, 2.6, i * .1, 'triangle')); },
+  portal() { if (this.ready) [293.7, 440, 587.3].forEach((f, i) => this.tone(f, .07, 3, i * .18)); },
+  setMuted(m) { if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : .9, this.ctx.currentTime, m ? .05 : .5); },
+};
+
+/* ───────────── 7. UI ───────────── */
+const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  pause: svg('<path d="M9 6v12M15 6v12"/>'), play: svg('<path d="M8 5.5v13l10.5-6.5z"/>'),
+  sound: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>'),
+  mute: svg('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5"/>'),
+};
+const paintButtons = () => {
+  $('#pause').innerHTML = state.paused ? ICON.play : ICON.pause; $('#pause').setAttribute('aria-label', state.paused ? '재개' : '일시정지');
+  $('#mute').innerHTML = state.muted ? ICON.mute : ICON.sound; $('#mute').setAttribute('aria-label', state.muted ? '소리 켜기' : '소리 끄기');
+};
+paintButtons();
+
+let capsuleTimer;
+const say = (text) => {
+  const c = $('#capsule'); c.textContent = text; c.classList.add('on');
+  clearTimeout(capsuleTimer); capsuleTimer = setTimeout(() => c.classList.remove('on'), 4200);
+};
+
+const trigger = (e) => {                                  // 이벤트 발견 (다시 터치하면 연출만 반복)
+  e.pulse = 1; e.base = 1.5; audio[e.sound](); say(C.eventTexts[e.index]);
+  if (e === fire) for (let i = 0; i < 60; i++) spark(1.1);
+  navigator.vibrate?.(12);
+  if (state.found.has(e.id)) return;
+  state.found.add(e.id); $('#count').textContent = `발견 ${state.found.size}/${events.length}`;
+  emit('event_found', { event_id: e.id, event_index: e.index + 1, total: events.length });
+};
+
+const openPortal = (reason) => {
+  if (state.portal) return;
+  state.portal = true; if (reason === 'complete') state.done = true;
+  $('#ptitle').textContent = state.done ? '산책이 끝났어요' : '이제 나갈까요?';
+  $('#back').hidden = state.done; $('#portal').hidden = false; $('#hud').inert = true; $('#hud').classList.remove('on');
+  $('#portal .next').focus({ preventScroll: true }); audio.portal();
+  if (!state.exits.has(reason)) { state.exits.add(reason); emit('door_exit', { reason, walked_sec: Math.round(state.walk) }); }   // 사유별 1회만 집계
+};
+const closePortal = () => {
+  if (state.done || !state.portal) return;
+  state.portal = false; $('#portal').hidden = true; $('#hud').inert = false; $('#hud').classList.add('on'); $('#exit').focus({ preventScroll: true });
+};
+
+on($('#go'), 'click', () => {
+  if (state.started) return;
+  state.started = true; audio.unlock(); emit('door_open', { duration_sec: C.durationSec });
+  $('#intro').classList.add('open'); $('#intro').inert = true; setTimeout(() => { $('#intro').hidden = true; }, 2300);
+  $('#hud').inert = false; $('#hud').classList.add('on');
+});
+on($('#pause'), 'click', () => { state.paused = !state.paused; paintButtons(); });
+on($('#mute'), 'click', () => { state.muted = !state.muted; audio.setMuted(state.muted); paintButtons(); });
+on($('#exit'), 'click', () => openPortal('button'));
+on($('#back'), 'click', closePortal);
+on(window, 'keydown', (e) => { if (e.key === 'Escape') closePortal(); });
+
+let leaving = false;
+for (const a of document.querySelectorAll('.card')) {
+  const target = a.dataset.target, url = target === 'next' ? C.nextDoorUrl : C.lobbyUrl;
+  if (url) a.href = url; else { a.setAttribute('aria-disabled', 'true'); a.tabIndex = 0; a.textContent += '\n(준비 중)'; }
+  on(a, 'click', (e) => {
+    if (!url) return e.preventDefault();
+    if (leaving) return e.preventDefault();
+    emit('portal_click', { target, url });
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;     // 새 탭 열기는 브라우저에 맡김
+    e.preventDefault(); leaving = true; $('#veil').classList.add('on'); setTimeout(() => { location.href = url; }, 520);
+  });
+}
+
+/* ───────────── 8. 터치 : 드래그 = 시선, 짧은 탭 = 이벤트 ───────────── */
+const look = { yaw: 0, pitch: 0, tYaw: 0, tPitch: 0, idle: 9, lead: 0 };
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), view = $('#view');
+let drag = null;
+on(view, 'pointerdown', (e) => {
+  if (!state.started || state.portal || drag) return;     // 두 번째 손가락은 무시
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, t: performance.now() };
+  try { view.setPointerCapture(e.pointerId); } catch { /* 이미 끝난 포인터 */ }
+});
+on(view, 'pointermove', (e) => {
+  if (e.pointerId !== drag?.id) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 10) return;
+  drag.moved = true;
+  look.tYaw = clamp(look.tYaw + (e.clientX - drag.x) * .0036, -.75, .75);
+  look.tPitch = clamp(look.tPitch + (e.clientY - drag.y) * .0022, -.22, .3);
+  drag.x = e.clientX; drag.y = e.clientY;
+});
+on(view, 'pointerup', (e) => {
+  audio.unlock();                                         // 전화 등으로 끊긴 오디오도 다시 켬
+  if (e.pointerId !== drag?.id) return;
+  const tap = !drag.moved && performance.now() - drag.t < 600; drag = null; look.idle = 0;
+  if (!tap || state.portal) return;
+  const r = view.getBoundingClientRect();
+  ndc.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
+  for (const h of hitboxes) {                             // 멀리 있어도 손가락 크기만큼은 눌리도록 히트박스 확대
+    h.scale.setScalar(Math.max(h.userData.event.hitR, h.position.distanceTo(camera.position) * .1)); h.updateMatrixWorld();
+  }
+  ray.setFromCamera(ndc, camera); ray.far = 24;
+  const hit = ray.intersectObjects(hitboxes, false)[0]; if (hit) trigger(hit.object.userData.event);
+});
+on(view, 'pointercancel', (e) => { if (e.pointerId === drag?.id) drag = null; });
+// 핀치 줌, 더블탭 줌, 길게 눌러 메뉴 방지
+for (const t of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu']) on(document, t, (e) => e.preventDefault(), { passive: false });
+on(document, 'touchmove', (e) => e.preventDefault(), { passive: false });
+on(document, 'wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+
+/* ───────────── 9. 매 프레임 ───────────── */
+// 출발과 도착만 부드럽게 가감속하고 가운데는 일정한 속도
+const ease = (t, r = .06) => { const v = 1 / (1 - r); return t < r ? v * t * t / (2 * r) : t > 1 - r ? 1 - v * (1 - t) ** 2 / (2 * r) : v * (t - r / 2); };
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const at = V(0, 0, 0), ahead = V(0, 0, 0);
+let clock = 0, lastStep = 0, endWait = 0;
+
+function update(dt) {
+  clock += dt;
+  const walking = state.started && !state.paused && !state.portal && !state.done;
+  state.pace += ((walking ? 1 : 0) - state.pace) * Math.min(1, dt * 3.5);
+  if (state.started && !state.done) state.walk = Math.min(C.durationSec, state.walk + dt * state.pace);
+  const t = state.walk / C.durationSec, u = ease(t), dist = u * PATH_LEN;
+  $('#bar i').style.transform = `scaleX(${t})`;
+
+  // 위치와 걸음 : 0.62m마다 한 걸음
+  curve.getPointAt(u, at);
+  const phase = dist / .62, bob = calm ? 0 : state.pace;
+  camera.position.set(at.x, 1.55 + Math.abs(Math.sin(phase * Math.PI)) * .032 * bob, at.z);
+  if (Math.floor(phase) !== lastStep) { lastStep = Math.floor(phase); audio.step(); }
+
+  // 시선 : 조금 앞을 바라보고, 아직 못 찾은 이벤트 쪽으로 살짝 고개를 돌림
+  const ua = u + 3.2 / PATH_LEN;
+  if (ua <= 1) curve.getPointAt(ua, ahead); else ahead.copy(END).addScaledVector(END_DIR, (ua - 1) * PATH_LEN);
+  const yaw0 = Math.atan2(at.x - ahead.x, at.z - ahead.z);
+  let lead = 0;
+  for (const e of events) {
+    const dx = at.x - e.pos.x, dz = at.z - e.pos.z, d = Math.hypot(dx, dz), off = wrap(Math.atan2(dx, dz) - yaw0);
+    if ((!state.found.has(e.id) || e.pulse > 0) && Math.abs(off) < 1.2) lead += clamp(off, -.42, .42) * smooth(13, 6, d) * smooth(1.2, .7, Math.abs(off)) * .8;
+  }
+  look.lead += (lead - look.lead) * Math.min(1, dt * 1.4);
+  if (!drag && !state.paused && (look.idle += dt) > 2) { const k = Math.exp(-dt * .7); look.tYaw *= k; look.tPitch *= k; }   // 손을 떼면 천천히 정면으로
+  const k = Math.min(1, dt * 7); look.yaw += (look.tYaw - look.yaw) * k; look.pitch += (look.tPitch - look.pitch) * k;
+  camera.rotation.set(.015 + look.pitch, yaw0 + look.yaw + look.lead, calm ? 0 : Math.sin(phase * Math.PI) * .0025 * bob);
+
+  // 하늘과 눈
+  sky.position.copy(camera.position); snowMat.uniforms.t.value = clock; snowMat.uniforms.cam.value.copy(camera.position);
+
+  // 랜턴과 모닥불
+  const flick = Math.sin(clock * 9.1) * .05 + Math.sin(clock * 14.7) * .04 + Math.sin(clock * 3.3) * .04;
+  for (const e of events) e.pulse = Math.max(0, e.pulse - dt / 3);
+  const lp = lantern.pulse ** 2, fp = fire.pulse ** 2;
+  lantern.light.intensity = lantern.lightPower * (lantern.base + flick * .5 + lp * 3);
+  lantern.glow.scale.setScalar(2.3 + lantern.base * .4 + flick + lp * 1.6);
+  lantern.halo.scale.setScalar(1 + (1 - lantern.pulse) ** .5 * 8); lantern.halo.material.opacity = lp * .9;
+  fire.light.intensity = fire.lightPower * (fire.base + flick * 2 + fp * 2.5);
+  fire.glow.scale.setScalar(2 + fire.base * .6 + flick * 2 + fp * 2.6);
+  fire.flames.forEach((m, i) => { const w = Math.sin(clock * (7 + i * 2.3) + i * 2); m.scale.set(1 + w * .1, 1 + Math.sin(clock * (10 + i * 3) + i) * .16 + (fire.base - 1) * .4 + fp * .8, 1 - w * .1); m.rotation.y = clock * (.6 + i * .4); m.rotation.z = w * .07; });
+  updateEmbers(dt);
+  const fd = fire.pos.distanceTo(camera.position); if (state.started && !state.portal && fd < 10 && Math.random() < dt * 7) audio.crackle(1 - fd / 10);
+
+  // 출구 문 : 가까워질수록 열리고 밝아짐
+  const near = smooth(.8, 1, t);
+  door.leaf.rotation.y = -(.35 + near * 1.15); door.glow.material.opacity = .28 + near * .4; door.glow.scale.setScalar(4 + near * 3); door.light.intensity = 4 + near * 6;
+  if (t >= 1 && !state.done && !state.portal && (endWait += dt) > 1.2) openPortal('complete');
+}
+
+/* ───────────── 10. 루프, resize, visibilitychange, 정리 ───────────── */
+let raf = 0, last = 0, slow = 0, frames = 0;
+const loop = (now) => {
+  raf = requestAnimationFrame(loop);
+  const real = last ? (now - last) / 1000 : 0; last = now;
+  update(Math.min(real, .1)); renderer.render(scene, camera);
+  if (++frames > 40) {                                    // 느린 기기는 해상도를 단계적으로 낮춤
+    slow = real > .026 ? slow + 1 : Math.max(0, slow - 1);
+    if (slow > 45 && ratio > 1) { ratio = Math.max(1, ratio - .5); slow = frames = 0; renderer.setPixelRatio(ratio); resize(); }
+  }
+};
+const run = () => { if (!raf && !document.hidden) { last = 0; raf = requestAnimationFrame(loop); } };
+const halt = () => { cancelAnimationFrame(raf); raf = 0; };
+
+function resize() {
+  const w = $('#app').clientWidth, h = $('#app').clientHeight; if (!w || !h) return;
+  camera.aspect = w / h; camera.fov = w < h ? 66 : 50; camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false); snowMat.uniforms.px.value = h * ratio;
+}
+const sizeWatch = new ResizeObserver(resize); sizeWatch.observe($('#app')); resize();
+
+on(document, 'visibilitychange', () => {                  // 화면이 가려지면 렌더링과 소리를 멈춤
+  drag = null;
+  if (document.hidden) { halt(); audio.ctx?.suspend().catch(() => {}); } else { run(); if (state.started) audio.unlock(); }
+});
+on(view, 'webglcontextlost', (e) => { e.preventDefault(); halt(); });
+on(view, 'webglcontextrestored', run);
+on(window, 'pageshow', (e) => { if (e.persisted) { leaving = false; $('#veil').classList.remove('on'); run(); } });   // 뒤로 가기로 돌아온 경우
+on(window, 'pagehide', (e) => {
+  halt(); if (e.persisted) return;
+  life.abort(); sizeWatch.disconnect(); clearTimeout(capsuleTimer); audio.ctx?.close().catch(() => {});
+  scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); });
+  glowTex.dispose(); renderer.dispose();
+});
+
+$('#go').disabled = false; $('#go').textContent = '문 열기';
+run();
+}
+</script>
+</body>
+</html>
