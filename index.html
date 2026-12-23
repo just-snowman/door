@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<script>
+/* ════════════════════════════════════════════════════════════
+   DOORS : 새 문을 만들면 이 목록 맨 아래에 한 칸만 추가하세요.
+   맨 아래가 가장 새 문이고, 로비 첫 화면의 큰 문으로 먼저 소개됩니다.
+
+   id, title, durationSec, colors : 문 파일의 DOOR_CONFIG와 같은 값
+   url   : 문 파일 주소
+   scene : 문 안에 보이는 그림. 'forest'(숲) 또는 'hills'(언덕, 기본값)
+   ════════════════════════════════════════════════════════════ */
+const DOORS = [
+  {
+    id: 'snow-forest-01', title: '눈 쌓인 숲속', url: './snow-forest-01.html', durationSec: 50,
+    colors: { sky: '#0a1430', fog: '#34486f', accent: '#ffc06a' }, scene: 'forest',
+  },
+];
+
+/* GA4 연동 훅 : lobby_open / door_select
+   문 파일과 같은 방식입니다. gtag가 있으면 그대로 전송합니다. */
+window.__onDoorEvent = window.__onDoorEvent || ((name, payload) => {
+  if (typeof window.gtag === 'function') window.gtag('event', name, payload);
+});
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>문을 고르는 로비</title>
+<meta name="description" content="문을 하나 골라 1분쯤 조용히 산책하고 돌아오는 3D 공간입니다.">
+<meta name="theme-color" content="#5a3b4e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 30V14a10 10 0 0 1 20 0v16z' fill='%235a3b4e'/%3E%3Cpath d='M16 30V4a10 10 0 0 1 10 10v16z' fill='%23ffc06a'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: dark;
+    --wall: #5a3b4e; --wall-low: #452c3e; --floor: #2b1a28; --trim: #7b566a; --ink: #fff3ee; --soft: #dfc3cb;
+    --serif: 'Nanum Myeongjo', 'Noto Serif KR', 'Noto Serif CJK KR', AppleMyungjo, Batang, serif;
+    --sans: -apple-system, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+    --side: max(20px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  }
+  * { box-sizing: border-box; margin: 0; min-width: 0; -webkit-tap-highlight-color: transparent; }
+  html { background: var(--floor); }
+  body { color: var(--ink); font: 16px/1.5 var(--sans); word-break: keep-all; overflow-x: clip; }
+  [hidden] { display: none !important; }
+  a { color: inherit; text-decoration: none; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+
+  /* ── 첫 화면 : 벽, 바닥, 큰 문 ── */
+  #hall {
+    --floor-h: 168px;
+    position: relative; min-height: max(100vh, 560px); min-height: max(100dvh, 560px);
+    display: flex; flex-direction: column; align-items: center;
+    padding: calc(env(safe-area-inset-top, 0px) + 30px) var(--side) 0;
+    background: linear-gradient(var(--wall), var(--wall-low)); overflow: hidden;
+  }
+  #hall::before {                       /* 바닥 */
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: var(--floor-h);
+    background: linear-gradient(#3b2435, var(--floor)); border-top: 7px solid var(--trim);
+  }
+  h1 { position: relative; font: 700 clamp(30px, 8.4vw, 46px)/1.2 var(--serif); text-align: center; }
+  #hall > p { position: relative; margin-top: 10px; color: var(--soft); text-align: center; }
+  #big { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; position: relative; margin-top: 26px; }
+
+  .door { display: block; position: relative; --sky: #222; --fog: #666; --accent: #fff; }
+  .frame {                              /* 문틀 */
+    display: block; position: relative; aspect-ratio: 5 / 8.4; padding: 3.6% 3.6% 0; border-radius: 999px 999px 0 0;
+    background: linear-gradient(90deg, #8f687c, #a97f90);
+  }
+  .world {                              /* 문 안쪽 풍경 */
+    display: block; position: relative; height: 100%; overflow: hidden; border-radius: inherit; perspective: 900px;
+    background: linear-gradient(var(--sky), var(--fog) 74%);
+  }
+  .world svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .name { display: block; font: 700 18px/1.35 var(--serif); }
+  .meta { display: block; font-size: 14px; color: var(--soft); }
+
+  #big .door { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+  #big .frame { width: min(74vw, 330px, calc((100vh - 350px) * .595)); width: min(74vw, 330px, calc((100dvh - 350px) * .595)); min-width: 130px; }
+  #big .text { display: flex; flex-direction: column; align-items: center; height: var(--floor-h); padding-top: 24px; position: relative; text-align: center; }
+  #big .name { font-size: 24px; } #big .meta { color: var(--ink); }
+  .enter { margin-top: 12px; padding: 11px 28px; border-radius: 24px; background: var(--accent); color: #1d1407; font-weight: 600; }
+  .leaf {                               /* 안쪽으로 살짝 열린 문짝 */
+    position: absolute; inset: 0; border-radius: inherit; transform-origin: 0 50%; transform: rotateY(58deg);
+    background: linear-gradient(90deg, var(--sky), color-mix(in srgb, var(--fog) 80%, var(--sky)));
+    box-shadow: inset -3px 0 0 color-mix(in srgb, var(--accent) 80%, transparent);
+    transition: transform .9s cubic-bezier(.5, 0, .2, 1);
+  }
+  .leaf::before, .leaf::after {
+    content: ''; position: absolute; left: 14%; right: 14%; border: 2px solid color-mix(in srgb, var(--fog) 60%, #fff 12%);
+  }
+  .leaf::before { top: 9%; height: 48%; border-radius: 999px 999px 4px 4px; }
+  .leaf::after { bottom: 7%; height: 29%; border-radius: 4px; }
+  .knob { position: absolute; right: 5%; top: 60%; width: 7%; aspect-ratio: 1; border-radius: 50%; background: var(--accent); z-index: 1; }
+  .spill {                              /* 바닥으로 새어 나온 빛 */
+    position: absolute; bottom: 0; left: 50%; width: 190%; height: calc(var(--floor-h) - 7px); transform: translateX(-50%);
+    clip-path: polygon(37% 0, 75% 0, 100% 100%, 22% 100%);
+    background: linear-gradient(color-mix(in srgb, var(--accent) 52%, transparent), transparent 92%);
+  }
+  #big .door:hover .leaf, #big .door:focus-visible .leaf { transform: rotateY(66deg); }
+  #big .door.open .leaf { transform: rotateY(90deg); }
+
+  /* ── 모든 문 ── */
+  #all { padding: 40px var(--side) 56px; background: linear-gradient(var(--floor), var(--wall-low) 220px); }
+  #all > * { max-width: 1080px; margin-inline: auto; }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  h2 { flex: 1 1 auto; font: 700 25px/1.3 var(--serif); }
+  #random { min-height: 46px; padding: 0 20px; border: 0; border-radius: 23px; background: var(--ink); color: #3a2434; font-weight: 600; cursor: pointer; }
+  #find { flex: 1 1 100%; width: 100%; height: 48px; padding: 0 18px; border: 1px solid var(--trim); border-radius: 24px; background: var(--floor); }
+  #find::placeholder { color: var(--soft); opacity: 1; }
+  #grid { list-style: none; padding: 0; margin-top: 26px; display: grid; gap: 30px 18px; grid-template-columns: repeat(auto-fill, minmax(min(136px, 44%), 1fr)); }
+  #grid li { content-visibility: auto; contain-intrinsic-size: auto 320px; }   /* 화면 밖의 문은 그리지 않음 */
+  #grid .text { display: block; padding-top: 10px; border-top: 5px solid var(--trim); }
+  #grid .door:active .frame { transform: scale(.98); }
+  #none { margin-top: 26px; color: var(--soft); }
+
+  /* 문을 고르면 그 문의 밤하늘 색으로 화면이 덮임 */
+  #veil { position: fixed; inset: 0; opacity: 0; pointer-events: none; transition: opacity .5s .45s; z-index: 5; }
+  #veil.on { opacity: 1; pointer-events: auto; }
+
+  @media (min-width: 700px) {
+    #find { flex: 0 1 260px; }
+    #grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 40px 28px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .leaf { transition: none; } #veil { transition: opacity .2s; } }
+</style>
+</head>
+<body>
+<main>
+  <section id="hall">
+    <h1>어느 문을 열어 볼까요?</h1>
+    <p>문 하나에 1분쯤, 천천히 걷다 오세요.</p>
+    <div id="big"></div>
+  </section>
+
+  <section id="all" hidden>
+    <div class="tools">
+      <h2></h2>
+      <input id="find" type="search" placeholder="문 이름으로 찾기" aria-label="문 이름으로 찾기" autocomplete="off" hidden>
+      <button id="random" type="button">아무 문이나 열기</button>
+    </div>
+    <ul id="grid"></ul>
+    <p id="none" role="status" hidden>그런 이름의 문은 아직 없어요.</p>
+  </section>
+</main>
+<div id="veil"></div>
+
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const SEARCH_FROM = 9;                                    // 문이 이만큼 모이면 검색창 표시
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const emit = (name, payload) => { try { window.__onDoorEvent?.(name, payload); } catch (e) { console.warn('[door event]', e); } };
+
+/* 열어 본 문 기억 (이 기기의 브라우저에만 저장, 저장이 막혀 있어도 동작) */
+const KEY = 'door-lobby-opened';
+const opened = new Set();
+const load = () => { try { for (const id of JSON.parse(localStorage.getItem(KEY)) || []) opened.add(id); } catch { /* 무시 */ } };
+const remember = (id) => { load(); opened.add(id); try { localStorage.setItem(KEY, JSON.stringify([...opened])); } catch { /* 무시 */ } };
+
+/* ───────────── 문 안쪽 그림 (200 x 336) : 색은 각 문의 colors에서 가져옴 ───────────── */
+const mix = (a, pct, b) => `style="fill:color-mix(in srgb, ${a} ${pct}%, ${b})"`;
+const SKY = 'var(--sky)', FOG = 'var(--fog)', ACC = 'var(--accent)';
+const moon = `<circle cx="146" cy="74" r="34" ${mix(FOG, 70, SKY)} opacity=".55"/><circle cx="146" cy="74" r="17" fill="#fff6e2"/>`;
+const dots = (n, r, maxY) => Array.from({ length: n }, (_, i) =>
+  `<circle cx="${(i * 73 + 19) % 200}" cy="${(i * 47 + 11) % maxY}" r="${(r * (.6 + (i % 3) * .3)).toFixed(1)}"/>`).join('');
+const tree = (x, y, h, body, snow) => {                   // 아래로 갈수록 넓은 세 단, 달이 있는 오른쪽에 눈
+  let s = `<path d="M${x - h * .035} ${y}h${h * .07}v${-h * .2}h${-h * .07}z" ${body}/>`;
+  for (const [top, bottom, w] of [[.42, .1, .27], [.68, .34, .21], [1, .6, .15]]) {
+    const t = y - h * top, b = y - h * bottom, W = h * w, m = (t + b) / 2;
+    s += `<path d="M${x} ${t}Q${x + W * .35} ${m} ${x + W} ${b}Q${x} ${b + h * .06} ${x - W} ${b}Q${x - W * .35} ${m} ${x} ${t}" ${body}/>`
+       + `<path d="M${x} ${t}Q${x + W * .35} ${m} ${x + W} ${b}Q${x + W * .55} ${b} ${x + W * .4} ${b - h * .05}Q${x + W * .2} ${m} ${x} ${t}" ${snow}/>`;
+  }
+  return s;
+};
+const SCENES = {
+  forest() {
+    const far = mix(FOG, 82, SKY), mid = mix(FOG, 45, SKY), near = mix(SKY, 88, FOG);
+    const farSnow = mix(FOG, 80, '#fff'), snow = mix(FOG, 38, '#fff');
+    return `<g fill="#fff" opacity=".7">${dots(22, .9, 170)}</g>${moon}`
+      + [[12, 108], [44, 88], [76, 100], [108, 78], [138, 96], [168, 84], [194, 110]].map(([x, h]) => tree(x, 222, h, far, farSnow)).join('')
+      + `<path d="M0 214Q60 202 110 212T200 208V336H0z" ${mix(FOG, 55, '#fff')}/>`
+      + tree(70, 238, 128, mid, snow) + tree(182, 246, 160, mid, snow)
+      + `<path d="M0 262Q50 236 104 246T200 246V336H0z" ${mix(FOG, 28, '#fff')}/>`
+      + `<path d="M118 243Q136 262 112 284T96 336H182Q168 300 150 280T126 243z" ${mix(FOG, 62, '#fff')}/>`
+      + `<circle cx="157" cy="252" r="30" fill="${ACC}" opacity=".22"/><circle cx="157" cy="252" r="15" fill="${ACC}" opacity=".4"/>`
+      + `<path d="M170 296V240H157" fill="none" stroke="var(--sky)" stroke-width="3"/><path d="M151 246h12l2 15h-16z" fill="${ACC}"/><path d="M149 247l8-6 8 6z" fill="var(--sky)"/>`
+      + tree(26, 318, 210, near, snow)
+      + `<g fill="#fff" opacity=".9">${dots(34, 1.5, 330)}</g>`;
+  },
+  hills() {
+    return `<g fill="#fff" opacity=".7">${dots(20, .9, 150)}</g>${moon}`
+      + `<path d="M0 206Q50 150 104 190T200 172V336H0z" ${mix(FOG, 78, SKY)}/>`
+      + `<path d="M0 244Q70 196 128 230T200 222V336H0z" ${mix(FOG, 50, SKY)}/>`
+      + `<path d="M0 290Q60 252 200 276V336H0z" ${mix(SKY, 82, FOG)}/>`
+      + `<path d="M126 230Q140 252 116 270T104 336H172Q150 296 142 272T132 231z" fill="${ACC}" opacity=".7"/>`;
+  },
+};
+
+/* ───────────── 문 하나 만들기 ───────────── */
+const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+const metaText = (d) => `${d.durationSec}초 산책${opened.has(d.id) ? ', 열어 본 문' : ''}`;
+function doorLink(d, big) {
+  const a = make('a', 'door');
+  a.href = d.url; a.door = d;
+  for (const k of ['sky', 'fog', 'accent']) a.style.setProperty('--' + k, d.colors[k]);
+  const frame = make('span', 'frame'), world = make('span', 'world'), text = make('span', 'text');
+  world.innerHTML = `<svg viewBox="0 0 200 336" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${(SCENES[d.scene] || SCENES.hills)()}</svg>`;
+  if (big) { const leaf = make('span', 'leaf'); leaf.append(make('span', 'knob')); world.append(leaf); }
+  frame.append(world);
+  text.append(make('span', 'name', d.title), make('span', 'meta', metaText(d)));
+  if (big) { text.append(make('span', 'enter', '문 열기')); a.append(make('span', 'spill')); }
+  a.append(frame, text);
+  return a;
+}
+
+/* ───────────── 화면 채우기 ───────────── */
+load();
+const newest = [...DOORS].reverse();
+const featured = newest.find((d) => !opened.has(d.id)) || newest[0];   // 아직 안 열어 본 가장 새 문
+if (featured) $('#big').append(doorLink(featured, true));
+
+if (DOORS.length > 1) {
+  $('#all').hidden = false;
+  $('#all h2').textContent = `모든 문 ${DOORS.length}개`;
+  $('#find').hidden = DOORS.length < SEARCH_FROM;
+  $('#grid').append(...newest.map((d) => { const li = make('li'); li.append(doorLink(d)); return li; }));
+}
+const plain = (s) => s.normalize('NFC').toLowerCase().replace(/\s/g, '');
+const filter = () => {
+  const q = plain($('#find').value); let shown = 0;
+  for (const li of $('#grid').children) { li.hidden = !plain(li.firstChild.door.title).includes(q); shown += !li.hidden; }
+  $('#none').hidden = shown > 0;
+};
+$('#find').addEventListener('input', filter);
+
+/* ───────────── 문 열고 들어가기 ───────────── */
+let leaving = 0;
+function enter(d, from, link) {
+  if (leaving) return;
+  remember(d.id);
+  emit('door_select', { door_id: d.id, door_title: d.title, from });
+  link?.classList.add('open');
+  $('#veil').style.background = d.colors.sky;
+  $('#veil').classList.add('on');
+  leaving = setTimeout(() => { location.href = d.url; }, calm ? 220 : 950);
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a.door');
+  if (!a || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;   // 새 탭으로 열기는 그대로 둠
+  e.preventDefault();
+  enter(a.door, a.closest('#big') ? 'featured' : 'list', a);
+});
+$('#random').addEventListener('click', () => {            // 안 열어 본 문이 있으면 그중에서
+  const fresh = DOORS.filter((d) => !opened.has(d.id)), pool = fresh.length ? fresh : DOORS;
+  enter(pool[Math.floor(Math.random() * pool.length)], 'random');
+});
+
+/* 뒤로 가기로 돌아왔을 때 닫힌 상태로 되돌림 */
+addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  clearTimeout(leaving); leaving = 0;
+  $('#veil').classList.remove('on');
+  for (const a of document.querySelectorAll('.door')) { a.classList.remove('open'); a.querySelector('.meta').textContent = metaText(a.door); }
+});
+
+emit('lobby_open', { door_count: DOORS.length, opened_count: DOORS.filter((d) => opened.has(d.id)).length });
+}
+</script>
+</body>
+</html>
