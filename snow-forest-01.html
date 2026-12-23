@@ -22,10 +22,6 @@ const DOOR_CONFIG = {
     move:    '가고 싶은 곳을 눌러 보세요',
     hint:    '눈 위의 발자국을 따라가 보세요',
     lantern: '누군가 당신을 위해 켜 둔 불빛이에요',
-    bear:    '곰: 마시멜로 있는데, 같이 구워 먹을래?',
-    fox:     '여우: 나도 불 쬐러 갈래!',
-    lost:    '눈사람: 모자랑 목도리랑 당근을 잃어버렸어',
-    snowman: '눈사람: 고마워! 다시 따뜻해졌어',
     pond:    '얼음 밑에서 빛나는 물고기가 따라와요',
     fall:    '꽈당! 얼음이 미끄러워요',
     fire:    '셋이 모여 앉으면 하늘이 열린대요',
@@ -33,6 +29,27 @@ const DOOR_CONFIG = {
     raw:     '아직 하얗고 말랑해요',
     golden:  '겉은 바삭, 속은 사르르 녹아요',
     burnt:   '조금 탔지만 불맛이 나요',
+  },
+  // 캐릭터 말풍선 대사. 목록에 여러 개를 넣으면 겹치지 않게 돌아가며 나옴
+  // hi: 다가갔을 때, first: 처음 말 걸 때, again: 모닥불로 가는 길에, sit: 모닥불에 앉아서
+  speech: {
+    bear: {
+      hi:    ['어, 안녕?', '눈길 걷느라 춥지?', '여기까지 와 줬구나'],
+      first: ['마시멜로 있는데, 같이 구워 먹을래?'],
+      again: ['불가에서 만나자. 마시멜로 챙겨 갈게', '천천히 와. 난 걸음이 느리거든', '킁킁, 벌써 불 냄새가 나'],
+      sit:   ['불 앞에 있으니까 좋다, 그치?', '마시멜로는 노릇할 때 먹는 게 제일이야', '겨울잠? 오늘은 하늘 보려고 참는 중이야', '연못은 조심해. 나도 어제 넘어졌어', '한 개만 더 먹고 진짜 그만 먹을 거야', '이렇게 같이 앉아 있으면 밤이 안 길어'],
+    },
+    fox: {
+      hi:    ['킁킁, 누구야?', '발자국 따라온 거야?', '쉿, 눈 내리는 소리 들려?'],
+      first: ['나도 불 쬐러 갈래!'],
+      again: ['모닥불까지 누가 먼저 가나 볼까?', '이쪽이야, 이쪽!', '내 발자국 예쁘지?'],
+      sit:   ['꼬리 끝까지 따뜻해졌어', '연못 밑에 빛나는 물고기 봤어?', '눈사람 모자가 바람에 날아가는 걸 봤어', '곰은 저래 봬도 노래를 잘해', '여기 앉으면 별이 더 가까워 보여', '나 안 졸려. 눈만 잠깐 감은 거야'],
+    },
+    snowman: {
+      lost: ['모자랑 목도리랑 당근을 잃어버렸어', '반짝이는 게 보이면 내 물건일지도 몰라', '코가 없으니까 눈 냄새를 못 맡겠어'],
+      some: ['고마워! 이제 {n}개 남았어'],
+      done: ['고마워! 다시 따뜻해졌어', '이 모자, 나한테 잘 어울리지?', '봄이 와도 널 기억할게', '난 여기서 숲을 지키고 있을게'],
+    },
   },
   fireSeats: 3,                       // 모닥불에 이만큼 모여 앉으면 오로라가 뜸
   item: { id: 'aurora-key', name: '오로라 열쇠', text: '이 문에서 얻은 물건이에요. 이 기기에 보관해 둘게요.' },
@@ -90,6 +107,11 @@ window.__onDoorEvent = window.__onDoorEvent || ((name, payload) => {
   #act { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); transform: translateX(-50%); white-space: nowrap; }
   #keys { position: absolute; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 12px); width: 32px; height: 32px; color: #9ff5dc; }
   #keys svg, #gift svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* 말풍선 : 말하는 캐릭터의 머리 위를 따라다님 */
+  #bubble { position: absolute; left: 0; top: 0; max-width: min(250px, calc(100% - 32px)); width: max-content; padding: 12px 17px; border-radius: 20px; background: #fffaf0; color: #2b2433; font-size: 16px; line-height: 1.45; text-align: center; text-wrap: balance; pointer-events: none; opacity: 0; transition: opacity .25s; will-change: transform; }
+  #bubble.on { opacity: 1; }
+  #bubble i { position: absolute; left: var(--tail, 50%); bottom: -10px; margin-left: -10px; border: 10px solid transparent; border-top-color: #fffaf0; border-bottom: 0; }
 
   /* 내 모습 고르기 */
   #redo { min-height: 44px; padding: 0 16px; font-size: 15px; background: var(--sky); border-radius: 22px; }
@@ -177,6 +199,8 @@ window.__onDoorEvent = window.__onDoorEvent || ((name, payload) => {
 <body>
 <div id="app">
   <canvas id="view" role="img"></canvas>
+
+  <div id="bubble" role="status"><span></span><i></i></div>
 
   <div id="hud" inert>
     <div id="bar"><i></i></div>
@@ -746,11 +770,17 @@ const poseFox = (o) => {
   o.tail.position.y = .46 - .3 * s; o.tail.rotation.y = Math.sin(clock * (o.wave > 0 ? 9 : 1.6)) * .4 + s * .9; o.tail.rotation.x = -.2 + s * .25;
   o.body.position.y = Math.abs(Math.sin(o.phase)) * .05 * o.move + (o.wave > 0 ? Math.abs(Math.sin(clock * 8)) * .13 : 0) + .27 * s;
 };
-Object.assign(bear, { id: 'bear', awake: false, joined: false, face: 1.2 }); Object.assign(fox, { id: 'fox', awake: false, joined: false, face: -1.2 });
+Object.assign(bear, { id: 'bear', top: 2.6, sitTop: -.05, awake: false, joined: false, face: 1.2 }); Object.assign(fox, { id: 'fox', top: 1.12, sitTop: .42, awake: false, joined: false, face: -1.2 });
 bear.e = makeEvent('bear', V(bear.x, bear.y, bear.z), 1.2, 1.35, 0); fox.e = makeEvent('fox', V(fox.x, fox.y, fox.z), .5, .95, 0);
 
 /* ───────────── 5-3. 눈사람과 잃어버린 물건, 얼어붙은 연못 ───────────── */
-const snowman = { root: new THREE.Group(), have: new Set(), worn: new Set(), awake: false, cheer: 0, parts: {} };
+// 네 갈래 별 : 주울 수 있는 물건 가까이 가면 반짝임
+const starTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.translate(32, 32); g.fillStyle = '#fff'; g.shadowColor = '#fff'; g.shadowBlur = 5;
+  g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, R = i % 2 ? 4.5 : 27; g.lineTo(Math.cos(a) * R, Math.sin(a) * R); } g.fill();
+  return new THREE.CanvasTexture(c);
+})();
+const snowman = { x: SNOWMAN.x, z: SNOWMAN.z, y: heightAt(SNOWMAN.x, SNOWMAN.z), top: 2.62, root: new THREE.Group(), have: new Set(), worn: new Set(), awake: false, cheer: 0, parts: {} };
 {
   const g = snowman.root, y = heightAt(SNOWMAN.x, SNOWMAN.z), white = '#f7faff', coal = '#2c2833', scarf = '#3f8f7d'; g.position.set(SNOWMAN.x, y - .08, SNOWMAN.z); scene.add(g);
   g.add(softMesh([[ball(.62, 0, .5, 0, 1, .92, 1), white], [ball(.45, 0, 1.24, 0), white], [ball(.045, 0, 1.36, .43), coal], [ball(.045, 0, 1.16, .44), coal],
@@ -764,11 +794,22 @@ const snowman = { root: new THREE.Group(), have: new Set(), worn: new Set(), awa
   const at = { hat: [snowman.head, 0, .27, -.02], scarf: [g, 0, 1.58, 0], carrot: [snowman.head, 0, -.01, .3] };
   for (const id of Object.keys(make)) {
     const [p, ...v] = at[id], worn = pivot(p, ...v, make[id]()); worn.visible = false;
-    const w = LOST[id], drop = new THREE.Group(); drop.add(make[id](), glow(ACC, 1.7, .55)); drop.position.set(w.x, heightAt(w.x, w.z) + .45, w.z); drop.rotation.z = .3; scene.add(drop);
-    const e = makeEvent('lost', V(w.x, heightAt(w.x, w.z), w.z), .45, .8, 0); e.item = id; snowman.parts[id] = { worn, drop, e };
+    const w = LOST[id], drop = new THREE.Group(); drop.add(make[id](), glow(ACC, 1.7, .55)); const beam = glow(ACC, 1, .5); beam.material.depthTest = false; beam.scale.set(.75, 7, 1); beam.position.set(w.x, heightAt(w.x, w.z) + 2.4, w.z); scene.add(beam); drop.position.set(w.x, heightAt(w.x, w.z) + .45, w.z); drop.rotation.z = .3; scene.add(drop);
+    const stars = [0, 1, 2].map(() => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTex, color: '#fff3cf', transparent: true, depthWrite: false, fog: false })); m.scale.setScalar(0); scene.add(m); return m; });
+    const e = makeEvent('lost', V(w.x, heightAt(w.x, w.z), w.z), .45, .8, 0); e.item = id; snowman.parts[id] = { worn, drop, e, stars, beam, lit: 0 };
   }
   makeEvent('snowman', V(SNOWMAN.x, y, SNOWMAN.z), 1.2, 1.1, 0);
 }
+// 말 걸 수 있는 캐릭터 표시
+const markTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#fffaf0'; g.beginPath(); g.roundRect(10, 18, 108, 70, 32); g.fill(); g.beginPath(); g.moveTo(50, 84); g.lineTo(78, 84); g.lineTo(64, 108); g.fill();
+  g.fillStyle = '#2b2433'; for (const x of [38, 64, 90]) { g.beginPath(); g.arc(x, 53, 8, 0, 7); g.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const marks = [[bear, () => bear.joined], [fox, () => fox.joined], [snowman, () => snowman.met]].map(([who, done]) => {
+  const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: markTex, transparent: true, depthWrite: false, depthTest: false,   /* 나무 뒤에 있어도 보임 */ fog: false, toneMapped: false })); icon.visible = false; scene.add(icon); return { who, done, icon, k: 0 };
+});
 const pond = { fish: [], fell: 0 };
 {
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
@@ -874,6 +915,26 @@ let capsuleTimer;
 const say = (text) => {
   const c = $('#capsule'); c.textContent = text; c.classList.add('on');
   clearTimeout(capsuleTimer); capsuleTimer = setTimeout(() => c.classList.remove('on'), 4600);
+};
+// 말풍선 : speak(캐릭터, 문구). 캐릭터는 { x, z, y, top }만 있으면 되므로 다른 문의 캐릭터에도 그대로 씀
+const said = {};
+const pickLine = (id, kind) => {                          // 목록을 차례로 돌되 시작 위치만 매번 다르게
+  const list = C.speech[id][kind], k = id + kind; if (said[k] === undefined) said[k] = kind === 'first' || kind === 'lost' || kind === 'done' ? 0 : Math.floor(Math.random() * list.length);
+  return list[said[k]++ % list.length];
+};
+const talking = { who: null, t: 0 }, headAt = V(0, 0, 0);
+const speak = (who, text) => {
+  $('#bubble span').textContent = text; talking.who = who; talking.t = 2.4 + text.length * .11;
+  $('#capsule').classList.remove('on');
+};
+const placeBubble = (dt) => {
+  const b = $('#bubble'); talking.t -= dt; const show = !!talking.who && talking.t > 0 && !state.portal && Math.hypot(talking.who.x - me.x, talking.who.z - me.z) < 14; b.classList.toggle('on', show);
+  if (!talking.who || talking.t < -.4) return;
+  const W = $('#app').clientWidth, H = $('#app').clientHeight, w = b.offsetWidth, h = b.offsetHeight, o = talking.who;
+  headAt.set(o.x, o.y + o.top + (o.sitTop || 0) * (o.sit || 0), o.z).project(camera);
+  const behind = headAt.z > 1; let x = (headAt.x + 1) / 2 * W, y = (1 - headAt.y) / 2 * H; if (behind) { x = W - x; y = H * .4; }
+  const left = clamp(x - w / 2, 16, W - w - 16), top = clamp(y - h - 14, 56, H - h - ($('#capsule').classList.contains('on') ? 225 : 170));
+  b.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`; b.style.setProperty('--tail', `${clamp(x - left, 24, w - 24).toFixed(1)}px`);
 };
 const found = (id) => {
   if (state.found.has(id)) return;
@@ -1049,8 +1110,10 @@ const checkFire = (o) => {
 };
 
 // 동물에게 말 걸기 → 모닥불로 함께 감
+let chatT = 0, chatTurn = 0;
+const faceTalk = (o) => { look.talk = o; look.talkT = 2.2; };       // 말하는 동안 상대가 화면에 들어오도록 시선을 돌림
 const talk = (o) => {
-  o.turnTo = me; o.wave = 1.8; audio[o.id](); say(C.texts[o.id]); found(o.id);
+  o.turnTo = me; o.wave = 1.8; audio[o.id](); speak(o, pickLine(o.id, o.sitting ? 'sit' : o.joined ? 'again' : 'first')); chatT = 0; faceTalk(o); found(o.id);
   if (!o.joined) { o.joined = true; setTimeout(() => goSit(o), 2100); }
 };
 
@@ -1058,13 +1121,14 @@ const talk = (o) => {
 const NAMES = { hat: '모자를', scarf: '목도리를', carrot: '당근을' };
 const pick = (id) => {
   const p = snowman.parts[id]; if (!p.drop.visible) return;
-  p.drop.visible = false; p.e.hit.position.y = -99; snowman.have.add(id); audio.pick(); const n = snowman.have.size + snowman.worn.size;
+  p.drop.visible = false; for (const m of [...p.stars, p.beam]) m.visible = false; p.e.hit.position.y = -99; snowman.have.add(id); audio.pick(); const n = snowman.have.size + snowman.worn.size;
   say(`${NAMES[id]} 찾았어요. 눈사람에게 가져다주세요 (${n}/3)`);
 };
 const visitSnowman = () => {
   if (snowman.have.size) { for (const id of snowman.have) { snowman.worn.add(id); snowman.parts[id].worn.visible = true; } snowman.have.clear(); snowman.cheer = 1.2; audio.pick(); }
-  if (snowman.worn.size === 3) { if (!snowman.awake) audio.bell(); snowman.awake = true; snowman.cheer = 4; say(C.texts.snowman); found('snowman'); }
-  else say(snowman.worn.size ? `눈사람: 고마워! 이제 ${3 - snowman.worn.size}개 남았어` : C.texts.lost);
+  if (snowman.worn.size === 3) { if (!snowman.awake) audio.bell(); snowman.awake = true; snowman.cheer = 4; speak(snowman, pickLine('snowman', 'done')); found('snowman'); }
+  else speak(snowman, pickLine('snowman', snowman.worn.size ? 'some' : 'lost').replace('{n}', 3 - snowman.worn.size));
+  snowman.met = true; faceTalk(snowman);
 };
 
 // 마시멜로 : 곰에게 말을 건 뒤 모닥불에 앉으면 구울 수 있음
@@ -1082,8 +1146,8 @@ const touch = {
   snowman: () => approach(SNOWMAN, 1.9, visitSnowman),
   lost: (e) => approach(LOST[e.item], .6, () => pick(e.item)),
   fire: () => { if (me.sitting) { fire.pulse = 1; audio.warm(); for (let i = 0; i < 50; i++) spark(1.1); } else { stopRoast(); goSit(me); } },
-  bear: () => bear.goal || approach(bear, 2.1, () => talk(bear)),
-  fox: () => fox.goal || approach(fox, 1.7, () => talk(fox)),
+  bear: () => (me.sitting && bear.sitting) || bear.goal ? talk(bear) : approach(bear, 2.1, () => talk(bear)),
+  fox: () => (me.sitting && fox.sitting) || fox.goal ? talk(fox) : approach(fox, 1.7, () => talk(fox)),   // 함께 앉아 있거나 걷는 중이면 그 자리에서 대화
   door: () => { const p = DOOR_POS.clone().addScaledVector(END_DIR, -1.1); if (near(me, p) < .5) openPortal('door'); else walkTo(p.x, p.z, () => openPortal('door')); },
 };
 
@@ -1093,19 +1157,37 @@ const look = { yaw: 0, tYaw: 0, pitch: REST.avatar, tPitch: REST.avatar, idle: 9
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), view = $('#view');
 const marker = new THREE.Mesh(new THREE.RingGeometry(.3, .4, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ACC, transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false })); scene.add(marker);
 let drag = null, markT = 9;
-const tapAt = (cx, cy) => {
+const pickAt = (cx, cy) => {                              // 화면의 한 점이 무엇을 가리키는지
   const r = view.getBoundingClientRect(); ndc.set((cx - r.left) / r.width * 2 - 1, 1 - (cy - r.top) / r.height * 2);
   for (const h of hitboxes) {                             // 멀리 있어도 손가락 크기만큼은 눌리도록 히트박스 확대
     h.scale.setScalar(Math.max(h.userData.event.hitR, h.position.distanceTo(camera.position) * .07)); h.updateMatrixWorld();
   }
   ray.setFromCamera(ndc, camera); ray.far = 45;
   const hit = ray.intersectObjects(hitboxes, false)[0], floor = ray.intersectObject(ground, false)[0];
-  if (hit && !(floor && floor.distance < hit.distance - 2)) return touch[hit.object.userData.event.id](hit.object.userData.event);
+  return { floor, target: hit && !(floor && floor.distance < hit.distance - 2) ? hit.object.userData.event : null };
+};
+const tapAt = (cx, cy) => {
+  const { floor, target } = pickAt(cx, cy); if (target) return touch[target.id](target);
   let x, z;
   if (floor && floor.distance < 34) ({ x, z } = floor.point);
   else { const d = ray.ray.direction, k = 14 / Math.max(.01, Math.hypot(d.x, d.z)); x = me.x + d.x * k; z = me.z + d.z * k; }     // 하늘이나 먼 숲을 누르면 그 방향으로
   walkTo(x, z); marker.position.set(me.goal.x, heightAt(me.goal.x, me.goal.z) + .08, me.goal.z); markT = 0;
 };
+/* 마우스 커서 : 물건은 반짝이는 손, 캐릭터는 말풍선, 나머지 누를 수 있는 것은 손가락 */
+const cursorSvg = (body, x, y) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">${body}</svg>`)}") ${x} ${y}, pointer`;
+const CURSOR = {
+  lost: cursorSvg(`<path d="M11 6.5a2.6 2.6 0 0 1 5.2 0V17l1-.1a2.5 2.5 0 0 1 4.6.6 2.5 2.5 0 0 1 4.3 1.3 2.4 2.4 0 0 1 3.4 2.2V27c0 6-3.6 10-9.6 10-5 0-7.200-2.400-9.400-6L6 25.200c-1.300-2.300 1.500-4.500 3.400-2.600L11 24.300z" fill="#fffaf0" stroke="#2b2433" stroke-width="2.2" stroke-linejoin="round"/><path d="M30 1l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="${C.colors.accent}" stroke="#2b2433" stroke-width="1.6" stroke-linejoin="round"/>`, 13, 4),
+  talk: cursorSvg('<path d="M10 5h20a7 7 0 0 1 7 7v8a7 7 0 0 1-7 7H18l-9 8 1.5-8A7 7 0 0 1 3 20v-8a7 7 0 0 1 7-7z" fill="#fffaf0" stroke="#2b2433" stroke-width="2.4" stroke-linejoin="round"/><g fill="#2b2433"><circle cx="13" cy="16" r="2.2"/><circle cx="20" cy="16" r="2.2"/><circle cx="27" cy="16" r="2.2"/></g>', 9, 34),
+};
+let hover = null, mouse = null, hoverT = 0;
+const updateHover = (dt) => {                             // 걷는 동안에도 화면이 움직이므로 0.1초마다 다시 확인
+  if (!mouse || (hoverT += dt) < .1) return; hoverT = 0;
+  hover = state.started && !state.dressing && !state.portal && !drag ? pickAt(mouse.x, mouse.y).target : null;
+  const c = drag?.moved ? 'grabbing' : !hover ? 'default' : hover.id === 'lost' ? CURSOR.lost : ['bear', 'fox', 'snowman'].includes(hover.id) ? CURSOR.talk : 'pointer';
+  if (view.dataset.cursor !== c) { view.dataset.cursor = c; view.style.cursor = c; }
+};
+on(view, 'pointermove', (e) => { if (e.pointerType === 'mouse') mouse = { x: e.clientX, y: e.clientY }; });
+on(view, 'pointerleave', () => { mouse = null; hover = null; });
 on(view, 'pointerdown', (e) => {
   if (!state.started || state.dressing || state.portal || drag) return;     // 두 번째 손가락은 무시
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false, t: performance.now() };
@@ -1114,7 +1196,7 @@ on(view, 'pointerdown', (e) => {
 on(view, 'pointermove', (e) => {
   if (e.pointerId !== drag?.id) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 10) return;
-  drag.moved = true; look.idle = 0; look.tYaw += (e.clientX - drag.x) * .0055;
+  drag.moved = true; look.idle = 0; look.talkT = 0; look.tYaw += (e.clientX - drag.x) * .0055;
   look.tPitch = clamp(look.tPitch + (e.clientY - drag.y) * .004, state.view === 'avatar' ? -1.1 : -.7, .8);
   drag.x = e.clientX; drag.y = e.clientY;
 });
@@ -1143,12 +1225,28 @@ function update(dt) {
   if (!state.portal) advance(me, dt); advance(bear, dt); advance(fox, dt);
   me.gaze = bear.gaze = auroraOn ? 3.5 : 0; poseBiped(me, .3, .34, .05); poseBiped(bear, .54, .48, .09); poseFox(fox);
   for (const o of [bear, fox]) {
-    if (!o.joined && !o.awake && state.started && near(me, o) < 6.5) { o.awake = true; o.turnTo = me; o.wave = 1.6; audio[o.id](); }   // 다가가면 먼저 알아보고 인사
+    if (!o.joined && !o.awake && state.started && near(me, o) < 6.5) { o.awake = true; o.turnTo = me; o.wave = 1.6; audio[o.id](); speak(o, pickLine(o.id, 'hi')); }   // 다가가면 먼저 알아보고 인사
     o.e.hit.position.set(o.x, o.y + (o === bear ? 1.2 : .5), o.z);
   }
 
+  // 모닥불에 함께 앉아 있으면 곰과 여우가 번갈아 한마디씩
+  if (me.sitting && $('#gift').hidden && !state.portal && !(keyT >= 0) && (chatT += dt) > 13) {
+    const who = [bear, fox].filter((o) => o.sitting); chatT = 0; if (who.length) { const o = who[chatTurn++ % who.length]; speak(o, pickLine(o.id, 'sit')); audio[o.id](); }
+  }
+  // 아직 말을 걸지 않은 캐릭터 머리 위에는 점 세 개 말풍선 표시
+  for (const m of marks) {
+    const o = m.who, want = state.started && !state.dressing && !m.done() && !(talking.who === o && talking.t > 0) && near(me, o) < 22 ? 1 : 0; m.k += (want - m.k) * Math.min(1, dt * 5);
+    m.icon.visible = m.k > .02; m.icon.position.set(o.x, o.y + o.top + .35 + Math.abs(Math.sin(clock * 2.6)) * .16, o.z); const z = m.k * Math.max(.62, near(camera.position, o) * .062); m.icon.scale.set(z, z, 1);
+  }
+
   // 눈사람과 물건 : 지나가다 가까워져도 줍거나 건넬 수 있음
-  for (const [id, p] of Object.entries(snowman.parts)) if (p.drop.visible) { p.drop.rotation.y = clock * .8; p.drop.position.y += Math.sin(clock * 2 + p.drop.position.x) * .0015; if (state.started && near(me, LOST[id]) < 1.1) pick(id); }
+  for (const [id, p] of Object.entries(snowman.parts)) if (p.drop.visible) { p.drop.rotation.y = clock * .8; p.drop.position.y += Math.sin(clock * 2 + p.drop.position.x) * .0015; 
+    p.lit += ((near(me, LOST[id]) < 9 || hover === p.e ? 1 : 0) - p.lit) * Math.min(1, dt * 4);     // 가까이 가거나 마우스를 올리면 반짝
+    p.drop.children[1].scale.setScalar(1.7 + p.lit * (.9 + Math.sin(clock * 4) * .35));
+    p.beam.material.opacity = .42 + Math.sin(clock * 1.8) * .12;
+    p.stars.forEach((m, i) => { const k = (clock * .7 + i / 3) % 1, a = i * 2.1 + Math.floor(clock * .7 + i / 3) * 1.7; m.position.set(LOST[id].x + Math.cos(a) * .42, p.drop.position.y + .1 + Math.sin(a * 2.3) * .3 + k * .15, LOST[id].z + Math.sin(a) * .42); m.scale.setScalar(Math.sin(k * Math.PI) * .62 * p.lit); });
+    if (state.started && near(me, LOST[id]) < 1.1) pick(id);
+  }
   if (snowman.have.size && near(me, SNOWMAN) < 2.4) visitSnowman();
   snowman.cheer = Math.max(0, snowman.cheer - dt); const hop = snowman.cheer > 0 ? Math.abs(Math.sin(clock * 6)) * Math.min(1, snowman.cheer) : 0;
   snowman.root.position.y = heightAt(SNOWMAN.x, SNOWMAN.z) - .08 + hop * .22; snowman.root.rotation.z = Math.sin(clock * 6) * hop * .08;
@@ -1175,6 +1273,10 @@ function update(dt) {
   if (look.idle > 1.2 && (me.goal || me.sitting) && !drag) {   // 걷는 방향으로 천천히 따라 돎 (뒤로 걸을 때는 돌지 않음)
     const off = wrap(me.face + Math.PI + (me.sitting && state.view === 'avatar' ? .75 : 0) - look.tYaw); if (Math.abs(off) < 2.3 || state.view === 'eye' || me.sitting) look.tYaw += off * Math.min(1, dt * (state.view === 'eye' ? 1.8 : .75));
   }
+  if (look.talkT > 0 && !drag) {
+    look.talkT -= dt; const o = look.talk, a = Math.atan2(me.x - o.x, me.z - o.z) + (state.view === 'avatar' ? .5 : 0);
+    look.tYaw += wrap(a - look.tYaw) * Math.min(1, dt * 3);
+  }
   if (look.idle > 5 && me.goal) look.tPitch += (REST[state.view] - look.tPitch) * Math.min(1, dt * .8);
   const q = Math.min(1, dt * 8); look.yaw += (look.tYaw - look.yaw) * q; look.pitch += (look.tPitch - look.pitch) * Math.min(1, dt * (auroraOn ? 2 : 6));
   blend += ((state.view === 'avatar' ? 1 : 0) - blend) * Math.min(1, dt * 5);
@@ -1188,6 +1290,8 @@ function update(dt) {
   camera.rotation.set(look.pitch + me.fallen * .7 * (1 - blend), look.yaw, me.fallen * .16 * (1 - blend));
   me.root.visible = blend > .22;
   seeThrough.eyeB.value.copy(camera.position); seeThrough.eyeA.value.copy(camera.position).lerp(eye.setY(me.y + .9), blend > .22 ? .93 : 0);
+
+  camera.updateMatrixWorld(); placeBubble(dt); updateHover(dt);
 
   // 누른 자리 표시
   markT += dt; marker.material.opacity = Math.max(0, 1 - markT / 1.1) * .9; marker.scale.setScalar(.7 + markT * .7);
@@ -1257,7 +1361,7 @@ on(window, 'pagehide', (e) => {
   halt(); if (e.persisted) return;
   life.abort(); sizeWatch.disconnect(); clearTimeout(capsuleTimer); audio.ctx?.close().catch(() => {});
   scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); });
-  glowTex.dispose(); lantern.runeTex.dispose(); pond.tex.dispose(); renderer.dispose();
+  glowTex.dispose(); starTex.dispose(); markTex.dispose(); lantern.runeTex.dispose(); pond.tex.dispose(); renderer.dispose();
 });
 
 $('#go').disabled = false; $('#go').textContent = '문 열기';
