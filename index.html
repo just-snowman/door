@@ -18,14 +18,14 @@
    theme      winter 겨울·밤 / garden 숲·정원 / indoor 실내·온실 / linked 연결된 문
               두 곳에 넣으려면 ["winter", "linked"]
    accent     문틈으로 새어 나오는 빛의 색
-   shape      arch 아치 / rect 사각 / double 양문
+   shape      arch 아치 / rect 사각 / double 양문 / sketch 손그림 문(비행기 창문)
    isFeatured true인 문이 상단 '오늘의 문'에 연결됨
 
    아래 SAMPLE_DOORS는 doors.json을 읽지 못할 때만 쓰는 내장 목록입니다.
    ════════════════════════════════════════════════════════════ */
 const SAMPLE_DOORS = [
   { "id": "snow-forest-01",     "number": "001", "title": "눈 쌓인 숲속",       "url": "./snow-forest-01.html", "theme": "winter", "accent": "#ffc06a", "shape": "arch",   "isFeatured": true },
-  { "id": "rain-greenhouse-01", "number": "002", "title": "비 오는 유리온실",   "url": "", "theme": "indoor", "accent": "#8fd6b4", "shape": "double", "isFeatured": false },
+  { "id": "trip-beach-01",      "number": "002", "title": "해외여행 1편 바닷가", "url": "./trip-beach-01.html", "theme": "linked", "accent": "#7fd0ff", "shape": "sketch", "isFeatured": false },
   { "id": "witch-potion-01",    "number": "003", "title": "마녀의 물약 가게",   "url": "./witch-potion-01.html", "theme": "indoor", "accent": "#8fe08a", "shape": "arch",   "isFeatured": false },
   { "id": "aurora-lake-01",     "number": "004", "title": "오로라 뜬 호수",     "url": "", "theme": "winter", "accent": "#7fe0d0", "shape": "rect",   "isFeatured": false },
   { "id": "moss-path-01",       "number": "005", "title": "이끼 낀 돌길",       "url": "", "theme": "garden", "accent": "#b5cf7a", "shape": "rect",   "isFeatured": false },
@@ -33,6 +33,7 @@ const SAMPLE_DOORS = [
   { "id": "first-train-01",     "number": "007", "title": "새벽 첫 기차",       "url": "", "theme": "winter", "accent": "#8fb4ff", "shape": "rect",   "isFeatured": false },
   { "id": "mirror-hall-01",     "number": "008", "title": "거울이 이어진 복도", "url": "", "theme": "linked", "accent": "#c7a6f2", "shape": "arch",   "isFeatured": false },
   { "id": "two-moons-01",       "number": "009", "title": "달이 두 개인 계단",  "url": "", "theme": "linked", "accent": "#f3e3b0", "shape": "double", "isFeatured": false },
+  { "id": "rain-greenhouse-01", "number": "010", "title": "비 오는 유리온실",   "url": "", "theme": "indoor", "accent": "#8fd6b4", "shape": "double", "isFeatured": false },
   { "id": "rose-garden-01",     "number": "011", "title": "장미 정원",          "url": "", "theme": "garden", "accent": "#f08a9b", "shape": "arch",   "isFeatured": false }
 ];
 
@@ -97,6 +98,8 @@ window.__onDoorEvent = window.__onDoorEvent || ((name, payload) => {
   .leaf .trim { fill: none; stroke: color-mix(in srgb, var(--accent) 22%, var(--line)); stroke-width: 1; }
   .leaf .pane { fill: color-mix(in srgb, var(--accent) 30%, var(--leaf)); }
   .frame { fill: none; stroke: var(--line); stroke-width: 2; }
+  .sketch .frame, .pen { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .pen { stroke-width: 1.8; } .sketch .pane { fill: color-mix(in srgb, var(--accent) 70%, var(--leaf)); }
   .no { display: block; margin-top: 8px; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
   .title { display: block; min-height: 2.8em; margin-top: 2px; font-size: 13px; opacity: 0; transition: opacity .35s; }
   .title small { display: block; font-size: 13px; color: var(--soft); }
@@ -160,6 +163,7 @@ const OUTLINE = {
   arch:   'M14 150V48a36 36 0 0 1 72 0V150z',
   rect:   'M14 150V14H86V150z',
   double: 'M8 150V34Q50 -2 92 34V150z',
+  sketch: 'M15 150Q12.500 116 14.500 84T13.500 15.500Q34 12.500 52 14.500T86.500 13Q88 48 85.500 82T87 149.500Q50 152 15 150z',
 };
 const LEAVES = { double: ['M8 150V34Q29 16 50 16V150z', 'M92 150V34Q71 16 50 16V150z'] };
 const PATTERN = {                                         // [한쪽 문, 양문의 왼쪽 문]
@@ -171,14 +175,15 @@ const PATTERN = {                                         // [한쪽 문, 양문
   linked: ['<path class="trim" d="M25 150V52a25 25 0 0 1 50 0V150M35 150V56a15 15 0 0 1 30 0V150M44 150V62a6 6 0 0 1 12 0V150"/>',
            '<path class="trim" d="M16 150V52a14 14 0 0 1 28 0V150M24 150V56a6 6 0 0 1 12 0V150"/>'],
 };
+const SKETCH = `<path class="pane" d="M37 38Q50 33 62 38 67 52 63 68 50 74 38 69 32 53 37 38z"/><path class="pen" d="M35 40Q38 33 50 34 63 34 65 42 67 56 63 67 57 73 46 72 35 71 35 62 32 50 36 37M40 55Q45 51 49 55T59 54M24 24Q48 21 76 23M77 25Q75 80 77 139M75 141Q48 138 25 140M23 138Q26 82 24 22M74 93Q80 90 80 95T73 97 74 91"/>`;   // 손그림 문 : 비행기 창문 하나
 const themesOf = (d) => [].concat(d.theme || []);
 function drawing(d) {
   const shape = OUTLINE[d.shape] ? d.shape : 'arch', two = shape === 'double';
-  const pattern = (PATTERN[themesOf(d)[0]] || ['', ''])[+two];
+  const pattern = shape === 'sketch' ? SKETCH : (PATTERN[themesOf(d)[0]] || ['', ''])[+two];
   const leaf = (path, inner, cls = '') => `<g class="leaf${cls}"><path class="body" d="${path}"/>${inner}</g>`;
   const leaves = two
     ? leaf(LEAVES.double[0], pattern) + leaf(LEAVES.double[1], `<g transform="matrix(-1 0 0 1 100 0)">${pattern}</g>`, ' r')
-    : leaf(OUTLINE[shape], pattern + '<circle class="pane" cx="79" cy="94" r="2"/>');
+    : leaf(OUTLINE[shape], pattern + (shape === 'sketch' ? '' : '<circle class="pane" cx="79" cy="94" r="2"/>'));
   return `<svg viewBox="0 0 100 172" aria-hidden="true"><path class="light" d="${OUTLINE[shape]}"/>${leaves}<path class="frame" d="${OUTLINE[shape]}"/></svg>`;
 }
 
