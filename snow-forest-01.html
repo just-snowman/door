@@ -259,7 +259,6 @@ const C = DOOR_CONFIG;
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const life = new AbortController();                       // 페이지를 떠날 때 리스너 일괄 해제
 const on = (el, type, fn, opt = {}) => el.addEventListener(type, fn, { signal: life.signal, ...opt });
 
@@ -284,6 +283,7 @@ const CDN = [
 ];
 let THREE;
 for (const url of CDN) { try { THREE = await import(url); break; } catch { /* 다음 주소 시도 */ } }
+let potion; try { potion = await import('./potions.js'); } catch { /* 없어도 숲은 그대로 열림 */ }   // 마을 솥에서 얻은 효과
 
 let renderer;
 try {
@@ -1305,17 +1305,18 @@ const advance = (o, dt) => {
     else if (icy && Math.hypot(o.vx, o.vz) > .05) { o.x += o.vx * dt; o.z += o.vz * dt; const k = Math.exp(-dt * 1.1); o.vx *= k; o.vz *= k; } else o.vx = o.vz = 0;
   }
   if (!going && o.turnTo) o.face += wrap(Math.atan2(o.turnTo.x - o.x, o.turnTo.z - o.z) - o.face) * Math.min(1, dt * 5);
-  o.move += (going - o.move) * Math.min(1, dt * 8); o.sit += ((o.sitting ? 1 : 0) - o.sit) * Math.min(1, dt * 4.5); o.wave = Math.max(0, o.wave - dt);
-  o.phase += dt * going * o.speed / o.strideLen * Math.PI;
-  if (icy) o.stride = Math.min(o.stride, o.strideLen * .9);   // 얼음에는 발자국이 남지 않음
-  if (o.stride > o.strideLen) {
-    o.stride -= o.strideLen; o.step++; const left = o.step % 2;
+  const e = o === me && !me.fallen ? wear?.now : null, glide = e?.glide, k = o === me ? me.scale ** .5 : 1;   // 마을에서 걸고 온 물약 효과
+  o.move += ((glide ? 0 : going) - o.move) * Math.min(1, dt * 8); o.sit += ((o.sitting || e?.seat ? 1 : 0) - o.sit) * Math.min(1, dt * 4.5); o.wave = Math.max(0, o.wave - dt);
+  if (!glide) o.phase += dt * going * o.speed / o.strideLen * Math.PI / k;
+  if (icy || glide) o.stride = Math.min(o.stride, o.strideLen * .9);   // 얼음에는 발자국이 남지 않음
+  if (o.stride > o.strideLen * k) {
+    o.stride = 0; o.step++; const left = o.step % 2; e?.step?.(left);
     if (inRoom(o.x)) { audio.board(left); } else {
     putPrint(myPrints, printAt = (printAt + 1) % MY_PRINTS, o.x, o.z, o.face + Math.PI, (left ? .15 : -.15) * o.size, o === bear ? 1.7 : o.size);
     if (o === me) audio.step(smooth(.6, 2.6, distToPath(o.x, o.z)), left); }
   }
   o.y += (heightAt(o.x, o.z) - o.y) * Math.min(1, dt * 9);
-  o.root.position.set(o.x, o.y, o.z); o.root.rotation.y = o.face;
+  o.root.position.set(o.x, o.y + (o.lift || 0), o.z); o.root.rotation.y = o.face + (o.turn || 0); if (o.lift !== undefined) o.shade.position.y = .05 - o.lift / o.scale;
 };
 
 /* 모닥불 자리 : 지금은 나, 곰, 여우가 앉음. 실시간 방문자를 붙일 때도 이 seats에 자리만 채우면 같은 규칙으로 오로라가 뜸 */
@@ -1510,6 +1511,10 @@ on(document, 'wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: 
 let clock = 0, blend = 1, tips = 0;
 const dir = V(0, 0, 0), eye = V(0, 0, 0), GREEN = col('#7dffd0');
 
+// 마을 솥에서 얻어 걸고 다니는 효과를 숲에서도 그대로 보여 줌
+Object.assign(me, { lift: 0, scale: 1, turn: 0 }); const worn = potion?.wornPotion(), potions = worn ? potion.makePotionKit(THREE, scene, 500) : null, wear = potions?.wear(me, { audio, yaw: () => look.yaw, light: worn === 'LL' }); wear?.set(worn);
+const eyeAt = V(me.x, me.y, me.z); let turning = 0;        // 눈높이 시점의 자리와 돌아보는 빠르기
+
 function update(dt) {
   clock += dt; if (state.started && !state.portal && !state.dressing) state.sec += dt;
   if (tips === 0 && state.sec > 3) { tips = 1; if (!me.goal) say(C.texts.move); }
@@ -1566,26 +1571,32 @@ function update(dt) {
   if (bear.sitting) { bearStick.g.visible = true; bear.hold = 1; roast(bearStick, dt * .7); if (bearStick.t > 9) bearStick.t = -2; }   // 곰은 알아서 굽고 먹고 다시 구움
   for (const [st, o, y] of [[myStick, me, .5], [bearStick, bear, .8]]) if (st.g.visible) { st.g.position.set(o.x - Math.cos(o.face) * .2, o.y + y, o.z + Math.sin(o.face) * .2); st.g.rotation.set(Math.sin(clock * 1.3 + y) * .03, o.face + .12, 0, 'YXZ'); }
 
+  me.inside = state.view === 'eye'; if (potions) { potions.home(indoors ? room.scene : scene); wear.update(dt, clock); potions.update(dt, renderer.domElement.height * .55 / Math.tan(camera.fov * Math.PI / 360)); }
+
   // 카메라 : 두 시점이 같은 방향값을 쓰고, 아바타 뷰는 그만큼 뒤로 물러남
+  const mine = state.view === 'eye'; let want = null;      // 눈높이에서는 천천히 빨라지고 천천히 멈추게 돌아봄 (어지럼 방지)
   look.idle += drag ? 0 : dt;
   if (look.idle > 1.2 && (me.goal || me.sitting) && !drag) {   // 걷는 방향으로 천천히 따라 돎 (뒤로 걸을 때는 돌지 않음)
-    const off = wrap(me.face + Math.PI + (me.sitting && state.view === 'avatar' ? .75 : 0) - look.tYaw); if (Math.abs(off) < 2.3 || state.view === 'eye' || me.sitting) look.tYaw += off * Math.min(1, dt * (state.view === 'eye' ? 1.8 : .75));
+    const off = wrap(me.face + Math.PI + (me.sitting && state.view === 'avatar' ? .75 : 0) - look.tYaw); if (mine) want = [off, .8]; else if (Math.abs(off) < 2.3 || me.sitting) look.tYaw += off * Math.min(1, dt * .75);
   }
   if (look.talkT > 0 && !drag) {
     look.talkT -= dt; const o = look.talk, a = Math.atan2(me.x - o.x, me.z - o.z) + (state.view === 'avatar' ? .5 : 0);
-    look.tYaw += wrap(a - look.tYaw) * Math.min(1, dt * 3);
+    if (mine) want = [wrap(a - look.tYaw), 1.1]; else look.tYaw += wrap(a - look.tYaw) * Math.min(1, dt * 3);
   }
+  if (want) { turning += ((Math.abs(want[0]) < .1 ? 0 : clamp(want[0] * 1.1, -want[1], want[1])) - turning) * Math.min(1, dt * 2.6); look.tYaw += turning * dt; } else turning = 0;
   if (look.idle > 5 && me.goal) look.tPitch += (REST[state.view] - look.tPitch) * Math.min(1, dt * .8);
   const q = Math.min(1, dt * 8); look.yaw += (look.tYaw - look.yaw) * q; look.pitch += (look.tPitch - look.pitch) * Math.min(1, dt * (auroraOn ? 2 : 6));
   blend += ((state.view === 'avatar' ? 1 : 0) - blend) * Math.min(1, dt * 5);
   dir.set(-Math.sin(look.yaw) * Math.cos(look.pitch), Math.sin(look.pitch), -Math.cos(look.yaw) * Math.cos(look.pitch));
-  const bob = calm ? 0 : Math.abs(Math.sin(me.phase)) * .035 * me.move * (1 - blend);
-  eye.set(me.x, me.y + 1.4 - .1 * me.sit - .85 * me.fallen * (1 - blend) + bob + blend * .1, me.z);
-  camera.position.copy(eye).addScaledVector(dir, (state.dressing ? -3.3 : indoors ? -4.5 : -5) * blend);
+  // 걸음마다 흔들리지 않게 하고, 눈 둔덕의 높낮이와 출발, 멈춤도 부드럽게 따라감
+  const lag = mine && blend < .3 && near(eyeAt, me) < 3 ? 1 : 0; for (const [k, s] of [['x', 7], ['y', 2.5], ['z', 7]]) eyeAt[k] += (me[k] - eyeAt[k]) * (lag ? Math.min(1, dt * s) : 1);
+  const sc = me.scale, up = (wear?.now?.lift || 0) * (1 - blend) + me.lift * .8 * blend;
+  eye.set(eyeAt.x, eyeAt.y + up + (1.4 - .1 * me.sit) * (blend + (1 - blend) * sc ** .85) + blend * (.1 + (sc - 1) * .6), eyeAt.z);
+  camera.position.copy(eye).addScaledVector(dir, (state.dressing ? -3.3 : (indoors ? -4.5 : -5) * sc ** .35) * blend);
   if (state.dressing && camera.aspect < 1) camera.position.y -= .95;      // 선택 창에 아바타가 가리지 않도록 비켜 잡음
   else if (state.dressing) camera.position.add(V(Math.cos(look.yaw), -.35, -Math.sin(look.yaw)));
   camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + (state.dressing ? .2 : .55));
-  camera.rotation.set(look.pitch + me.fallen * .7 * (1 - blend), look.yaw, me.fallen * .16 * (1 - blend));
+  camera.rotation.set(look.pitch, look.yaw, 0);
   me.root.visible = blend > .22;
   seeThrough.eyeB.value.copy(camera.position); seeThrough.eyeA.value.copy(camera.position).lerp(eye.setY(me.y + .9), blend > .22 ? .93 : 0);
 

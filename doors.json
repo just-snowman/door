@@ -1,7 +1,7 @@
 [
   { "id": "snow-forest-01",     "number": "001", "title": "눈 쌓인 숲속",       "url": "./snow-forest-01.html", "alley": "snow",    "theme": "winter", "accent": "#ffc06a", "shape": "arch",   "isFeatured": true },
   { "id": "trip-beach-01",      "number": "002", "title": "해외여행 1편 바닷가", "url": "./trip-beach-01.html", "alley": "picture", "theme": "linked", "accent": "#7fd0ff", "shape": "sketch", "isFeatured": false },
-  { "id": "witch-potion-01",    "number": "003", "title": "마녀의 물약 가게",   "url": "./witch-potion-01.html", "alley": "shop",    "theme": "indoor", "accent": "#8fe08a", "shape": "arch",   "isFeatured": false },
+  { "id": "witch-potion-01",    "number": "003", "title": "마녀의 마법 솥",     "url": "./witch-potion-01.html", "alley": "square",  "theme": "indoor", "accent": "#8fe08a", "shape": "arch",   "isFeatured": false },
   { "id": "aurora-lake-01",     "number": "004", "title": "오로라 뜬 호수",     "url": "", "alley": "snow",    "theme": "winter", "accent": "#7fe0d0", "shape": "rect",   "isFeatured": false },
   { "id": "moss-path-01",       "number": "005", "title": "이끼 낀 돌길",       "url": "", "alley": "memory",  "theme": "garden", "accent": "#b5cf7a", "shape": "rect",   "isFeatured": false },
   { "id": "night-library-01",   "number": "006", "title": "불 켜진 밤의 서재",  "url": "", "alley": "magic",   "theme": "indoor", "accent": "#e9a15b", "shape": "double", "isFeatured": false },
